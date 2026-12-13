@@ -1,0 +1,1927 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>音声同時翻訳</title>
+<style>
+  :root{
+    --bg:#eef1f6; --panel:#ffffff; --panel2:#e6ebf3; --ink:#16233a; --sub:#5a6a84;
+    --line:#c9d3e2; --accent:#1d4e89; --accent-ink:#ffffff; --gold:#b8862b;
+    --good:#177245; --bad:#b3261e; --partner-bg:#16233a; --partner-ink:#f4f7fc;
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1420; --panel:#162133; --panel2:#1d2c44; --ink:#e8eef7; --sub:#9fb0c7;
+      --line:#2c3f5c; --accent:#5b9bd5; --accent-ink:#0b1626; --gold:#d9a84e;
+      --good:#4cc38a; --bad:#ff8a80; --partner-bg:#f4f7fc; --partner-ink:#16233a;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+    line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{min-height:40px;cursor:pointer}
+  .wrap{max-width:960px;margin:0 auto;padding:14px 14px 40px}
+
+  /* ---------- controls ---------- */
+  .controls{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  }
+  .ui-lang-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;flex-wrap:wrap}
+  #uiLangLabel{font-weight:800;color:var(--sub);font-size:14px}
+  .ui-lang-controls{display:flex;gap:8px;flex-wrap:wrap;flex:1 1 260px;min-width:0;max-width:100%;justify-content:flex-end}
+  .ui-lang-controls input[type="search"],.ui-lang-controls select{
+    border:1.5px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:9px 10px;min-height:46px;min-width:0;
+  }
+  .ui-lang-controls input[type="search"]{flex:1 1 140px}
+  .ui-lang-controls select{flex:1 1 170px}
+  @media (max-width:640px){
+    .ui-lang-controls{flex-direction:column;flex-basis:100%}
+    .ui-lang-controls input[type="search"],.ui-lang-controls select{flex:none;width:100%}
+  }
+  #uiLangStatus{width:100%;color:var(--sub);font-size:13px;font-weight:600;margin:0}
+  #uiLangStatus:empty{display:none}
+  .seg{display:flex;background:var(--panel2);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+  .seg button{
+    border:0;background:transparent;border-radius:999px;padding:8px 16px;min-height:40px;
+    font-weight:700;color:var(--sub);white-space:nowrap;
+  }
+  .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+  .toggles{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+  .toggle{
+    border:1.5px solid var(--line);background:transparent;border-radius:999px;
+    padding:8px 14px;font-weight:700;color:var(--sub);min-height:40px;
+  }
+  .toggle[aria-pressed="true"]{border-color:var(--gold);color:var(--ink);background:color-mix(in srgb,var(--gold) 16%,transparent)}
+
+  /* ---------- language pair ---------- */
+  .pair-box{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+  .pair-title{font-weight:800;font-size:14px;color:var(--sub);margin:0 0 8px}
+  .pair-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+  .pair-field{flex:1 1 180px;display:flex;flex-direction:column;gap:4px;min-width:0}
+  .pair-field label{font-size:12.5px;font-weight:800;color:var(--sub)}
+  .pair-field select,.pair-search{
+    border:1.5px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:9px 10px;min-height:46px;width:100%;min-width:0;
+  }
+  .pair-search{margin-bottom:8px}
+  #pairSwapBtn{
+    flex:0 0 auto;border:1.5px solid var(--gold);color:var(--gold);background:transparent;
+    border-radius:999px;width:46px;height:46px;font-size:20px;font-weight:800;padding:0;
+  }
+  .pair-note{color:var(--sub);font-size:12.5px;margin:8px 0 0}
+  .support-note{font-size:13px;font-weight:600;margin:6px 0 0;overflow-wrap:anywhere}
+
+  .mic-row{display:flex;align-items:center;gap:14px;width:100%}
+  #micBtn{
+    flex:0 0 auto;width:72px;height:72px;border-radius:50%;border:0;
+    background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    box-shadow:0 4px 14px rgb(0 0 0/.22);
+  }
+  #micBtn .mic-icon{font-size:24px;line-height:1}
+  #micBtn.listening{background:var(--bad);color:#fff}
+  @media (prefers-reduced-motion:no-preference){
+    #micBtn.listening{animation:pulse 1.6s ease-in-out infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgb(179 38 30/.45)}50%{box-shadow:0 0 0 14px rgb(179 38 30/0)}}
+  }
+  .status-box{min-width:0;flex:1}
+  #status{font-weight:700;margin:0}
+  #statusSub{color:var(--sub);font-size:13px;margin:2px 0 0}
+  .banner{
+    display:none;width:100%;border:1.5px solid var(--bad);color:var(--bad);
+    border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;
+  }
+  .banner.show{display:block}
+
+  /* ---------- stage ---------- */
+  .stage{display:grid;grid-template-rows:1fr;gap:12px;margin-top:12px}
+  body.face .stage{grid-template-rows:1fr 1fr;height:min(72dvh,720px)}
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;display:flex;flex-direction:column;justify-content:center;min-height:44dvh;
+    overflow:hidden;
+  }
+  body.face .panel{min-height:0}
+  .partner{display:none;background:var(--partner-bg);color:var(--partner-ink);border-color:transparent}
+  body.face .partner{display:flex;transform:rotate(180deg)}
+  .lang-tag{
+    align-self:flex-start;font-size:12px;font-weight:800;letter-spacing:.06em;
+    border:1.5px solid var(--gold);color:var(--gold);border-radius:999px;padding:2px 10px;margin-bottom:10px;
+  }
+  .translation{
+    font-size:clamp(30px,6.2vw,52px);font-weight:800;line-height:1.3;margin:0;
+    overflow-wrap:anywhere;
+  }
+  .original{font-size:clamp(17px,3.4vw,24px);color:var(--sub);margin:14px 0 0;overflow-wrap:anywhere}
+  .partner .original{color:inherit;opacity:.65}
+  .interim{font-size:clamp(17px,3.4vw,24px);color:var(--gold);margin:14px 0 0;min-height:1.4em;overflow-wrap:anywhere}
+  .placeholder{color:var(--sub);font-weight:600}
+  .term-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+  .term-chips span{
+    font-size:12.5px;font-weight:700;background:color-mix(in srgb,var(--gold) 18%,transparent);
+    border:1px solid var(--gold);border-radius:999px;padding:3px 10px;
+  }
+  .correction-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .correction-chips:empty{display:none}
+  .correction-chips button{
+    font-size:13px;font-weight:700;background:transparent;color:var(--ink);
+    border:1.5px dashed var(--gold);border-radius:999px;padding:6px 12px;min-height:40px;
+  }
+  h3{font-size:15px;margin:18px 0 8px}
+  details summary{
+    cursor:pointer;font-weight:700;color:var(--sub);min-height:40px;
+    display:flex;align-items:center;
+  }
+  .gloss-list li.disabled{opacity:.55}
+  .gloss-list li.disabled .ja{text-decoration:line-through}
+  .stage-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .small-btn{
+    border:1.5px solid var(--line);background:transparent;border-radius:999px;
+    padding:7px 14px;font-weight:700;font-size:14px;min-height:40px;
+  }
+
+  /* ---------- sections ---------- */
+  section.card{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;margin-top:14px;
+  }
+  h2{font-size:17px;margin:0 0 10px}
+  h2 .count{color:var(--sub);font-size:13px;font-weight:600}
+  .manual{display:flex;gap:8px;flex-wrap:wrap}
+  .manual textarea{
+    flex:1 1 260px;min-height:48px;border:1.5px solid var(--line);border-radius:12px;
+    background:transparent;padding:11px 12px;resize:vertical;
+  }
+  .manual-dir{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+  .manual-dir .dir-label{font-size:13px;font-weight:800;color:var(--sub)}
+  .primary{
+    border:0;background:var(--accent);color:var(--accent-ink);font-weight:800;
+    border-radius:12px;padding:10px 22px;min-height:48px;
+  }
+  .hint-text{color:var(--sub);font-size:13px;margin:8px 0 0}
+
+  .history{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  .history li{border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+  .history .meta{display:flex;gap:8px;align-items:center;color:var(--sub);font-size:12.5px;font-weight:700;flex-wrap:wrap}
+  .history .dir{color:var(--gold)}
+  .history .src{margin:5px 0 0;color:var(--sub);overflow-wrap:anywhere}
+  .history .dst{margin:2px 0 0;font-size:19px;font-weight:700;overflow-wrap:anywhere}
+  .history .row-btns{margin-left:auto;display:flex;gap:6px}
+  .history .row-btns button{
+    border:1px solid var(--line);background:transparent;border-radius:999px;
+    padding:4px 12px;font-size:13px;font-weight:700;min-height:36px;
+  }
+  .empty{color:var(--sub);margin:0}
+
+  .gloss-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .gloss-tools input[type="search"],.add-form input{
+    border:1.5px solid var(--line);border-radius:10px;background:transparent;
+    padding:9px 12px;min-height:44px;min-width:0;
+  }
+  .gloss-tools input[type="search"]{flex:1 1 180px}
+  .add-form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .add-form input{flex:1 1 140px}
+  .gloss-list{
+    list-style:none;margin:0;padding:0;display:grid;gap:0;
+    grid-template-columns:1fr;max-height:420px;overflow:auto;
+  }
+  @media (min-width:640px){.gloss-list{grid-template-columns:1fr 1fr;column-gap:26px}}
+  .gloss-list li{
+    display:flex;align-items:baseline;gap:8px;padding:7px 2px;
+    border-bottom:1px solid var(--line);font-size:14.5px;
+  }
+  .gloss-list .ja{font-weight:700}
+  .gloss-list .yomi{color:var(--sub);font-size:12px}
+  .gloss-list .en{margin-left:auto;text-align:right;color:var(--sub)}
+  .gloss-list .custom-badge{
+    font-size:11px;font-weight:800;color:var(--gold);border:1px solid var(--gold);
+    border-radius:999px;padding:0 7px;white-space:nowrap;
+  }
+  .gloss-list .del{
+    border:0;background:transparent;color:var(--bad);font-weight:800;
+    min-width:36px;min-height:36px;padding:0 4px;
+  }
+  .hints{margin:0;padding-left:1.25em;color:var(--sub);font-size:14px;display:grid;gap:4px}
+  footer{margin-top:22px;color:var(--sub);font-size:14px}
+  footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
+  footer a{color:var(--accent);font-weight:700;display:inline-flex;align-items:center;min-height:36px}
+  footer p{margin:8px 0 0;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- controls -->
+  <div class="controls">
+    <div class="ui-lang-row">
+      <label id="uiLangLabel" for="uiLangSelect">Language</label>
+      <div class="ui-lang-controls">
+        <input type="search" id="uiLangSearch" placeholder="言語を検索" aria-label="言語を検索">
+        <select id="uiLangSelect" aria-label="Language"></select>
+      </div>
+      <p id="uiLangStatus" aria-live="polite"></p>
+    </div>
+
+    <!-- language pair -->
+    <div class="pair-box">
+      <p class="pair-title" id="pairTitle">言語ペア（話者A ⇄ 話者B）</p>
+      <input type="search" class="pair-search" id="pairSearch" placeholder="言語を検索（例：Español / Spanish / 한국어）" aria-label="言語を検索">
+      <div class="pair-row">
+        <div class="pair-field">
+          <label for="langASelect" id="langALabel">話者Aの言語</label>
+          <select id="langASelect"></select>
+        </div>
+        <button type="button" id="pairSwapBtn" aria-label="AとBを入れ替え" title="AとBを入れ替え">⇄</button>
+        <div class="pair-field">
+          <label for="langBSelect" id="langBLabel">話者Bの言語</label>
+          <select id="langBSelect"></select>
+        </div>
+      </div>
+      <p class="support-note" id="supportNote"></p>
+      <p class="pair-note" id="pairNote"></p>
+    </div>
+
+    <div class="seg" role="group" aria-label="認識言語モード" id="modeSeg">
+      <button type="button" data-mode="auto" id="modeAutoBtn" aria-pressed="true">自動</button>
+      <button type="button" data-mode="a" id="modeABtn" aria-pressed="false">日本語</button>
+      <button type="button" data-mode="b" id="modeBBtn" aria-pressed="false">English</button>
+    </div>
+    <div class="toggles">
+      <button type="button" class="toggle" id="ttsToggle" aria-pressed="false">🔊 読み上げ</button>
+      <button type="button" class="toggle" id="faceToggle" aria-pressed="false">⇅ 対面表示</button>
+    </div>
+    <div class="mic-row">
+      <button type="button" id="micBtn" aria-pressed="false">
+        <span class="mic-icon" aria-hidden="true">🎙</span><span id="micLabel">開始</span>
+      </button>
+      <div class="status-box">
+        <p id="status" aria-live="polite">マイク開始を押して話してください</p>
+        <p id="statusSub">自動モードは話す人が替わるたびにA⇄Bを切り替えます。Chrome推奨。</p>
+      </div>
+    </div>
+    <p class="banner" id="banner" role="alert"></p>
+  </div>
+
+  <!-- stage -->
+  <div class="stage">
+    <div class="panel partner" aria-hidden="true">
+      <span class="lang-tag" id="partnerTag">相手側</span>
+      <p class="translation placeholder" id="partnerTranslation">Translation will appear here</p>
+      <p class="original" id="partnerOriginal"></p>
+    </div>
+    <div class="panel">
+      <span class="lang-tag" id="mainTag">訳文</span>
+      <p class="translation placeholder" id="translation">訳文がここに大きく出ます</p>
+      <p class="original" id="original"></p>
+      <p class="interim" id="interim" aria-live="polite"></p>
+      <div class="correction-chips" id="correctionChips"></div>
+      <div class="term-chips" id="termChips"></div>
+      <div class="stage-actions">
+        <button type="button" class="small-btn" id="speakBtn">🔊 訳文を読み上げ</button>
+        <button type="button" class="small-btn" id="copyBtn">訳文をコピー</button>
+        <button type="button" class="small-btn" id="swapBtn">次の話者：Englishに切替</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- manual input -->
+  <section class="card">
+    <h2 id="manualTitle">文字で入力して翻訳</h2>
+    <div class="manual-dir">
+      <span class="dir-label" id="manualDirLabel">方向</span>
+      <div class="seg" role="group" aria-label="翻訳方向" id="manualDirSeg">
+        <button type="button" data-dir="ab" id="dirABBtn" aria-pressed="true">A → B</button>
+        <button type="button" data-dir="ba" id="dirBABtn" aria-pressed="false">B → A</button>
+      </div>
+    </div>
+    <div class="manual">
+      <textarea id="manualText" rows="2" placeholder="選んだ方向で翻訳します（文字種で明らかな場合は自動判定）"></textarea>
+      <button type="button" class="primary" id="manualBtn">翻訳する</button>
+    </div>
+    <p class="hint-text" id="manualHint">マイクが使えないときや、固有名詞を確認したいときにどうぞ。</p>
+  </section>
+
+  <!-- history -->
+  <section class="card">
+    <h2><span id="historyTitle">履歴</span> <span class="count" id="historyCount">直近20件</span></h2>
+    <ul class="history" id="history"></ul>
+    <p class="empty" id="historyEmpty">まだ翻訳がありません。</p>
+  </section>
+
+  <!-- glossary -->
+  <section class="card">
+    <h2><span id="glossTitle">教会用語集</span> <span class="count" id="glossCount"></span></h2>
+    <p class="hint-text" id="glossDesc" style="margin:0 0 10px">末日聖徒イエス・キリスト教会の定訳を優先して置き換えます。追加した用語と補正ペアはこのタブを開いている間だけ保持されます。残したい場合は「書き出す」で保存し、次回「読み込む」で戻してください（用語と補正ペアをまとめて書き出します）。</p>
+    <p class="hint-text" id="glossPairNote" style="margin:0 0 10px"></p>
+    <div class="gloss-tools">
+      <input type="search" id="glossSearch" placeholder="用語を検索（日本語／English）" aria-label="用語を検索">
+      <button type="button" class="small-btn" id="exportBtn">追加用語を書き出す</button>
+      <button type="button" class="small-btn" id="importBtn">読み込む</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <form class="add-form" id="addForm">
+      <input id="addJa" placeholder="日本語（例：聖餐）" aria-label="追加する日本語" required>
+      <input id="addEn" placeholder="English（例：sacrament）" aria-label="追加する英語" required>
+      <button type="submit" class="primary" id="addTermBtn" style="min-height:44px;padding:8px 18px">用語を追加</button>
+    </form>
+    <ul class="gloss-list" id="glossList"></ul>
+
+    <h3 id="corrTitle">音声認識の補正ペア</h3>
+    <p class="hint-text" id="corrDesc" style="margin:0 0 10px">「聖餐」が「生産」のように聞き取られたとき、教会の文脈で自動補正します。自分の補正ペアも追加できます（日本語・英語どちらも可）。補正が起きたら訳文の下に表示され、タップで取り消せます。</p>
+    <form class="add-form" id="corrForm">
+      <input id="corrFrom" placeholder="聞き取り誤り（例：生産）" aria-label="補正前の表記" required>
+      <input id="corrTo" placeholder="正しい表記（例：聖餐）" aria-label="補正後の表記" required>
+      <button type="submit" class="primary" id="corrAddBtn" style="min-height:44px;padding:8px 18px">補正を追加</button>
+    </form>
+    <ul class="gloss-list" id="corrList"></ul>
+    <details id="corrBuiltinDetails" style="margin-top:10px">
+      <summary id="corrBuiltinSummary">組み込みの補正</summary>
+      <ul class="gloss-list" id="corrBuiltinList"></ul>
+    </details>
+  </section>
+
+  <!-- hints -->
+  <section class="card">
+    <h2 id="hintsTitle">同音異義語で誤訳を減らすコツ</h2>
+    <ul class="hints" id="hintsList">
+      <li>単語単体より短い文で言うと認識が安定します（「聖餐」より「聖餐を受けます」、「証」より「証を述べます」）。</li>
+      <li>主語や助詞を省略しない。一文ごとに少し間を置くと区切りが正確になります。</li>
+      <li>「聖餐（せいさん）」「証（あかし）」など教会用語は用語集で定訳に置き換えます（日本語⇄Englishペアのとき）。かなで聞き取れた場合も補正します（例：せいさんかい→聖餐会）。「日の栄」「月の栄」「星の栄」の省略形でも反応します。</li>
+      <li>同音誤変換は教会の文脈で自動補正します（例：生産→聖餐、精霊→聖霊、真剣→神権）。補正が違っていたら、訳文の下の「○○ → ○○ と補正」をタップすると取り消せます。補正ペアは用語集の下で追加・削除できます。</li>
+      <li>訳が怪しかったら言い換えてもう一度。固有名詞は文字入力で確認すると確実です。</li>
+      <li>スマホは机の真ん中に置き、話す人の方へ向けると拾いやすくなります。</li>
+    </ul>
+  </section>
+
+  <footer>
+    <nav aria-label="関連リンク" id="footerNav">
+      <a id="linkGoogle" href="https://play.google.com/store/apps/details?id=com.google.android.apps.translate" target="_blank" rel="noopener">Google翻訳（Androidアプリ）</a>
+      <a href="https://transcriptworks.com/live-translator" target="_blank" rel="noopener">Live Translator</a>
+      <a id="linkChurch" href="https://www.churchofjesuschrist.org/languages?lang=eng" target="_blank" rel="noopener">教会公式サイト（言語一覧）</a>
+    </nav>
+    <p id="footerNote">音声認識はブラウザ標準機能（Web Speech API）、翻訳は MyMemory Translation API（上限時は予備の翻訳先へ自動切替）を使います。Chrome推奨。読み上げ中は誤って拾わないよう認識を一時停止します。</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================= 対応言語 =================
+   末日聖徒イエス・キリスト教会公式サイトの言語一覧（約140言語）のうち、
+   Chrome音声認識（SpeechRecognition）と翻訳API（MyMemory）の
+   両方に対応している言語だけを収録。
+   [id, 現地表記, English名, 翻訳APIコード, 音声認識ロケール, 読み上げロケール] */
+var LANGS = [
+["af","Afrikaans","Afrikaans","af","af-ZA","af-ZA"],
+["az","Azərbaycan dili","Azerbaijani","az","az-AZ","az-AZ"],
+["id","Bahasa Indonesia","Indonesian","id","id-ID","id-ID"],
+["ms","Bahasa Melayu","Malay","ms","ms-MY","ms-MY"],
+["ca","Català","Catalan","ca","ca-ES","ca-ES"],
+["cs","Čeština","Czech","cs","cs-CZ","cs-CZ"],
+["cy","Cymraeg","Welsh","cy","cy-GB","cy-GB"],
+["da","Dansk","Danish","da","da-DK","da-DK"],
+["de","Deutsch","German","de","de-DE","de-DE"],
+["et","Eesti","Estonian","et","et-EE","et-EE"],
+["en","English","English","en","en-US","en-US"],
+["es","Español","Spanish","es","es-ES","es-ES"],
+["eu","Euskera","Basque","eu","eu-ES","eu-ES"],
+["fr","Français","French","fr","fr-FR","fr-FR"],
+["gl","Galego","Galician","gl","gl-ES","gl-ES"],
+["hr","Hrvatski","Croatian","hr","hr-HR","hr-HR"],
+["zu","isiZulu","Zulu","zu","zu-ZA","zu-ZA"],
+["is","íslenska","Icelandic","is","is-IS","is-IS"],
+["it","Italiano","Italian","it","it-IT","it-IT"],
+["sw","Kiswahili","Swahili","sw","sw-KE","sw-KE"],
+["lv","Latviešu","Latvian","lv","lv-LV","lv-LV"],
+["lt","Lietuvių","Lithuanian","lt","lt-LT","lt-LT"],
+["hu","Magyar","Hungarian","hu","hu-HU","hu-HU"],
+["nl","Nederlands","Dutch","nl","nl-NL","nl-NL"],
+["no","Norsk","Norwegian","no","nb-NO","nb-NO"],
+["pl","Polski","Polish","pl","pl-PL","pl-PL"],
+["pt-BR","Português (Brasil)","Portuguese (Brazil)","pt-BR","pt-BR","pt-BR"],
+["pt-PT","Português (Europeu)","Portuguese (European)","pt-PT","pt-PT","pt-PT"],
+["ro","Română","Romanian","ro","ro-RO","ro-RO"],
+["sk","Slovenčina","Slovak","sk","sk-SK","sk-SK"],
+["sl","Slovenščina","Slovenian","sl","sl-SI","sl-SI"],
+["fi","Suomi","Finnish","fi","fi-FI","fi-FI"],
+["sv","Svenska","Swedish","sv","sv-SE","sv-SE"],
+["tl","Tagalog","Tagalog","tl","fil-PH","fil-PH"],
+["vi","Tiếng Việt","Vietnamese","vi","vi-VN","vi-VN"],
+["tr","Türkçe","Turkish","tr","tr-TR","tr-TR"],
+["el","Ελληνικά","Greek","el","el-GR","el-GR"],
+["bg","Български","Bulgarian","bg","bg-BG","bg-BG"],
+["kk","Қазақша","Kazakh","kk","kk-KZ","kk-KZ"],
+["mk","Македонски","Macedonian","mk","mk-MK","mk-MK"],
+["mn","Монгол","Mongolian","mn","mn-MN","mn-MN"],
+["ru","Русский","Russian","ru","ru-RU","ru-RU"],
+["sr","Српски","Serbian","sr","sr-RS","sr-RS"],
+["uk","Українська","Ukrainian","uk","uk-UA","uk-UA"],
+["hy","Հայերեն","Armenian","hy","hy-AM","hy-AM"],
+["ka","ქართული","Georgian","ka","ka-GE","ka-GE"],
+["he","עברית","Hebrew","he","he-IL","he-IL"],
+["ur","اردو","Urdu","ur","ur-PK","ur-PK"],
+["ar","العربية","Arabic","ar","ar-SA","ar-SA"],
+["fa","فارسی","Persian","fa","fa-IR","fa-IR"],
+["am","አማርኛ","Amharic","am","am-ET","am-ET"],
+["ne","नेपाली","Nepali","ne","ne-NP","ne-NP"],
+["hi","हिन्दी","Hindi","hi","hi-IN","hi-IN"],
+["mr","मराठी","Marathi","mr","mr-IN","mr-IN"],
+["gu","ગુજરાતી","Gujarati","gu","gu-IN","gu-IN"],
+["pa","ਪੰਜਾਬੀ","Punjabi","pa","pa-Guru-IN","pa-IN"],
+["bn","বাংলা","Bengali","bn","bn-IN","bn-IN"],
+["ta","தமிழ்","Tamil","ta","ta-IN","ta-IN"],
+["kn","ಕನ್ನಡ","Kannada","kn","kn-IN","kn-IN"],
+["ml","മലയാളം","Malayalam","ml","ml-IN","ml-IN"],
+["te","తెలుగు","Telugu","te","te-IN","te-IN"],
+["si","සිංහල","Sinhala","si","si-LK","si-LK"],
+["my","မြန်မာ","Burmese","my","my-MM","my-MM"],
+["th","ภาษาไทย","Thai","th","th-TH","th-TH"],
+["lo","ພາສາລາວ","Lao","lo","lo-LA","lo-LA"],
+["km","ភាសាខ្មែរ","Khmer","km","km-KH","km-KH"],
+["ko","한국어","Korean","ko","ko-KR","ko-KR"],
+["ja","日本語","Japanese","ja","ja-JP","ja-JP"],
+["zh-CN","简体中文 - 普通话","Chinese Simplified (Mandarin)","zh-CN","cmn-Hans-CN","zh-CN"],
+["zh-TW","繁體中文 - 國語","Chinese Traditional (Mandarin)","zh-TW","cmn-Hant-TW","zh-TW"],
+["yue","繁體中文 - 廣東話","Chinese Traditional (Cantonese)","yue","yue-Hant-HK","yue-HK"]
+];
+var LANG_BY_ID = {};
+LANGS.forEach(function(l){
+  LANG_BY_ID[l[0]] = {id:l[0], name:l[1], en:l[2], tr:l[3], sr:l[4], tts:l[5]};
+});
+function langObj(id){ return LANG_BY_ID[id] || LANG_BY_ID.ja; }
+function langName(id){ return langObj(id).name; }
+
+/* ================= 教会用語集（定訳・日本語⇄English用） ================= */
+var BUILTIN = [
+["末日聖徒イエス・キリスト教会","The Church of Jesus Christ of Latter-day Saints","まつじつせいといえすきりすときょうかい"],
+["末日聖徒","Latter-day Saint","まつじつせいと"],
+["イエス・キリスト","Jesus Christ","いえすきりすと"],
+["天の御父","Heavenly Father","てんのおんちち"],
+["救い主","Savior","すくいぬし"],
+["モルモン書","Book of Mormon","もるもんしょ"],
+["教義と聖約","Doctrine and Covenants","きょうぎとせいやく"],
+["高価な真珠","Pearl of Great Price","こうかなしんじゅ"],
+["日の栄えの王国","celestial kingdom","ひのさかえのおうこく"],
+["日の栄え","celestial kingdom","ひのさかえ"],["日の栄","celestial kingdom","ひのさかえ"],
+["月の栄えの王国","terrestrial kingdom","つきのさかえのおうこく"],
+["月の栄え","terrestrial kingdom","つきのさかえ"],["月の栄","terrestrial kingdom","つきのさかえ"],
+["星の栄えの王国","telestial kingdom","ほしのさかえのおうこく"],
+["星の栄え","telestial kingdom","ほしのさかえ"],["星の栄","telestial kingdom","ほしのさかえ"],
+["永遠の命","eternal life","えいえんのいのち"],
+["最後の裁き","Final Judgment","さいごのさばき"],
+["知恵の言葉","Word of Wisdom","ちえのことば"],
+["純潔の律法","law of chastity","じゅんけつのりっぽう"],
+["奉献の律法","law of consecration","ほうけんのりっぽう"],
+["長老定員会","elders quorum","ちょうろうていいんかい"],
+["十二使徒定員会","Quorum of the Twelve Apostles","じゅうにしとていいんかい"],
+["大管長会","First Presidency","だいかんちょうかい"],
+["総大会","general conference","そうたいかい"],
+["聖餐会","sacrament meeting","せいさんかい"],
+["日曜学校","Sunday School","にちようがっこう"],
+["扶助協会","Relief Society","ふじょきょうかい"],
+["初等協会","Primary","しょとうきょうかい"],
+["若い女性","Young Women","わかいじょせい"],
+["若い男性","Young Men","わかいだんせい"],
+["家族歴史","family history","かぞくれきし"],
+["聖餐","sacrament","せいさん"],
+["証","testimony","あかし"],
+["宣教師","missionary","せんきょうし"],
+["バプテスマ","baptism","ばぷてすま"],
+["聖霊","Holy Ghost","せいれい"],
+["悔い改め","repentance","くいあらため"],
+["贖い","Atonement","あがない"],
+["福音","gospel","ふくいん"],
+["神権","priesthood","しんけん"],
+["ワード","ward","わーど"],
+["ステーク","stake","すてーく"],
+["監督","bishop","かんとく"],
+["長老","elder","ちょうろう"],
+["姉妹","sister","しまい"],
+["断食","fasting","だんじき"],
+["什分の一","tithing","じゅうぶんのいち"],
+["神殿","temple","しんでん"],
+["エンダウメント","endowment","えんだうめんと"],
+["結び固め","sealing","むすびかため"],
+["系図","genealogy","けいず"],
+["召し","calling","めし"],
+["按手礼","ordination","あんしゅれい"],
+["確認","confirmation","かくにん"],
+["預言者","prophet","よげんしゃ"],
+["使徒","apostle","しと"],
+["啓示","revelation","けいじ"],
+["聖典","scriptures","せいてん"],
+["祈り","prayer","いのり"],
+["信仰","faith","しんこう"],
+["希望","hope","きぼう"],
+["慈愛","charity","じあい"],
+["恵み","grace","めぐみ"],
+["救い","salvation","すくい"],
+["復活","resurrection","ふっかつ"],
+["サタン","Satan","さたん"],
+["誘惑","temptation","ゆうわく"],
+["罪","sin","つみ"],
+["赦し","forgiveness","ゆるし"],
+["聖約","covenant","せいやく"],
+["戒め","commandments","いましめ"],
+["安息日","Sabbath","あんそくび"]
+];
+/* ================= 音声認識の補正辞書 =================
+   Web Speech APIにはカスタム語彙登録がないため、認識結果を教会文脈で補正する。
+   [聞き取り誤り, 正しい表記, 条件]
+   条件 ""    … どこにあっても補正（読み仮名・表記ゆれなど安全なもの）
+        "a"   … 発話全体がその語だけのとき（男子→断食など誤補正しやすいもの）
+        "n"   … 名詞用法のときだけ（後ろが助詞・文末・です等。「生産する」は補正しない）
+        "f:…" … 後ろが指定の助詞のときだけ（真剣に→神権に、とは補正しない）
+        "|!…" … 直前がこの語なら補正しない（工場の生産は、など）
+        "|~…" … 直後がこの語なら補正しない（日の栄えの王国を二重にしない） */
+var CORRECTIONS_JA = [
+["まつじつせいといえすきりすときょうかい","末日聖徒イエス・キリスト教会",""],
+["末日聖徒イエス・キリスト協会","末日聖徒イエス・キリスト教会",""],
+["末日聖徒イエスキリスト教会","末日聖徒イエス・キリスト教会",""],
+["イエス・キリスト協会","イエス・キリスト教会",""],
+["まつじつせいと","末日聖徒",""],["末日生徒","末日聖徒",""],["末日性徒","末日聖徒",""],
+["いえすきりすと","イエス・キリスト",""],["イエスキリスト","イエス・キリスト",""],
+["てんのおんちち","天の御父",""],["天のおんちち","天の御父",""],["天の音父","天の御父",""],
+["天の父","天の御父",""],
+["すくいぬし","救い主",""],["救いぬし","救い主",""],["救主","救い主","n"],
+["もるもんしょ","モルモン書",""],["モルモンしょ","モルモン書",""],["モルモン署","モルモン書","n"],
+["きょうぎとせいやく","教義と聖約",""],["教義と製薬","教義と聖約",""],
+["教義と聖訳","教義と聖約",""],["協議と聖約","教義と聖約",""],
+["こうかなしんじゅ","高価な真珠",""],["高価なしんじゅ","高価な真珠",""],["効果な真珠","高価な真珠",""],
+["ひのさかえのおうこく","日の栄えの王国",""],["つきのさかえのおうこく","月の栄えの王国",""],
+["ほしのさかえのおうこく","星の栄えの王国",""],
+["ひのさかえの王国","日の栄えの王国",""],["つきのさかえの王国","月の栄えの王国",""],
+["ほしのさかえの王国","星の栄えの王国",""],
+["日の栄の王国","日の栄えの王国",""],["月の栄の王国","月の栄えの王国",""],["星の栄の王国","星の栄えの王国",""],
+["ひのさかえ","日の栄えの王国",""],["つきのさかえ","月の栄えの王国",""],["ほしのさかえ","星の栄えの王国",""],
+["日の栄え","日の栄えの王国","f:はがをにへとでやの|~の王国"],
+["月の栄え","月の栄えの王国","f:はがをにへとでやの|~の王国"],
+["星の栄え","星の栄えの王国","f:はがをにへとでやの|~の王国"],
+["日の栄","日の栄えの王国","f:はがをにへとでや"],
+["月の栄","月の栄えの王国","f:はがをにへとでや"],
+["星の栄","星の栄えの王国","f:はがをにへとでや"],
+["えいえんのいのち","永遠の命",""],["永遠の生命","永遠の命","f:はがをにへとでやの"],
+["さいごのさばき","最後の裁き",""],["最後のさばき","最後の裁き",""],["最後の捌き","最後の裁き",""],
+["ちえのことば","知恵の言葉",""],["知恵のことば","知恵の言葉",""],["智慧の言葉","知恵の言葉",""],
+["じゅんけつのりっぽう","純潔の律法",""],["純潔の立法","純潔の律法",""],
+["ほうけんのりっぽう","奉献の律法",""],["奉献の立法","奉献の律法",""],["封建の律法","奉献の律法",""],
+["ちょうろうていいんかい","長老定員会",""],["長老定員かい","長老定員会",""],
+["じゅうにしとていいんかい","十二使徒定員会",""],["十二使途定員会","十二使徒定員会",""],
+["だいかんちょうかい","大管長会",""],["大管長かい","大管長会",""],
+["そうたいかい","総大会",""],["総退会","総大会","n"],
+["せいさんかい","聖餐会",""],["生産会","聖餐会","n"],["清算会","聖餐会","n"],
+["青酸会","聖餐会","n"],["正餐会","聖餐会","n"],["聖三会","聖餐会","n"],
+["にちようがっこう","日曜学校",""],["日曜がっこう","日曜学校",""],
+["ふじょきょうかい","扶助協会",""],["扶助きょうかい","扶助協会",""],["補助協会","扶助協会",""],
+["しょとうきょうかい","初等協会",""],["初等きょうかい","初等協会",""],
+["わかいじょせい","若い女性",""],["わかいだんせい","若い男性",""],
+["かぞくれきし","家族歴史",""],["家族れきし","家族歴史",""],
+["せいさん","聖餐",""],
+["生産","聖餐","n|!大量,工場の,工業の,農業の,食料の,国内の,海外の,自動車の,半導体の,電力の,石油の"],
+["清算","聖餐","n|!特別,債務の,破産の,会社の,最終"],
+["青酸","聖餐","n"],["聖三","聖餐","n"],["正餐","聖餐","n"],["聖さん","聖餐","n"],
+["あかし","証",""],["証し","証","f:はがをの"],["明石","証","a"],
+["せんきょうし","宣教師",""],["宣教し","宣教師","n"],
+["ばぷてすま","バプテスマ",""],["バプティスマ","バプテスマ",""],
+["バプテイスマ","バプテスマ",""],["バプティズム","バプテスマ",""],
+["せいれい","聖霊",""],["精霊","聖霊",""],["清霊","聖霊",""],["聖礼","聖霊","n"],
+["くいあらため","悔い改め",""],["食い改め","悔い改め","n"],
+["あがない","贖い",""],["購い","贖い","n"],
+["ふくいん","福音",""],["複員","福音","n"],["服員","福音","n"],
+["しんけん","神権",""],["真剣","神権","f:はがをへとでや"],["親権","神権","f:はがをへとでや"],["神拳","神権","n"],
+["わーど","ワード","a"],
+["すてーく","ステーク",""],["ステーキ大会","ステーク大会",""],["ステーキ会長","ステーク会長",""],["ステーキ","ステーク","a"],
+["かんとく","監督",""],["感得","監督","n"],
+["ちょうろう","長老",""],["長郎","長老","n"],
+["しまいさん","姉妹さん",""],["しまい","姉妹","a"],
+["だんじき","断食",""],["だんしょく","断食",""],["男子","断食","a"],
+["じゅうぶんのいち","什分の一",""],["十分の一","什分の一","f:はがをにへとでや"],
+["じゅうぶんの1","什分の一",""],["十分の1","什分の一","a"],
+["しんでん","神殿",""],["進展","神殿","a"],["神伝","神殿","n"],
+["えんだうめんと","エンダウメント",""],["エンドウメント","エンダウメント",""],
+["むすびかため","結び固め",""],["結びかため","結び固め",""],
+["けいず","系図",""],["けいづ","系図",""],
+["めし","召し","a"],
+["あんしゅれい","按手礼",""],["按手例","按手礼","n"],
+["かくにん","確認",""],
+["よげんしゃ","預言者",""],["予言者","預言者",""],["預言しゃ","預言者",""],
+["しと","使徒","a"],["使途","使徒","f:はがをや"],
+["けいじ","啓示",""],["掲示","啓示","f:はがをにへとでや"],["刑事","啓示","f:はがをにへとでや"],
+["せいてん","聖典",""],["正典","聖典","f:はがをのや"],["晴天","聖典","a"],
+["いのり","祈り",""],
+["しんこう","信仰",""],["進行","信仰","a"],["新興","信仰","a"],
+["きぼう","希望",""],
+["じあい","慈愛",""],["自愛","慈愛","f:はがをのや"],
+["めぐみ","恵み","f:はがをや"],
+["すくい","救い","f:はがをのや"],
+["ふっかつ","復活",""],
+["さたん","サタン",""],
+["ゆうわく","誘惑",""],
+["つみ","罪","a"],
+["ゆるし","赦し","f:はがをのや"],
+["せいやく","聖約",""],["製薬","聖約","f:はがをにへとでや"],["聖訳","聖約","n"],
+["いましめ","戒め",""],
+["あんそくび","安息日",""],["安息び","安息日",""]
+];
+/* 英語側の聞き取り誤り・表記ゆれ。条件 "a" は発話全体がその語だけのとき
+   （Sacramentoは地名、steakは食べ物なので単体・教会文脈のときだけ補正） */
+var CORRECTIONS_EN = [
+["church of jesus christ of latter day saints","The Church of Jesus Christ of Latter-day Saints",""],
+["ladder day saint","Latter-day Saint",""],["latter day saint","Latter-day Saint",""],
+["jesus crist","Jesus Christ",""],
+["heavenly farther","Heavenly Father",""],
+["saviour","Savior",""],
+["book of morman","Book of Mormon",""],["book of moron","Book of Mormon",""],["morman","Mormon",""],
+["doctrine and covenents","Doctrine and Covenants",""],
+["pearl of great prize","Pearl of Great Price",""],
+["celestrial kingdom","celestial kingdom",""],["selestial kingdom","celestial kingdom",""],
+["terestrial kingdom","terrestrial kingdom",""],["terrestial kingdom","terrestrial kingdom",""],
+["telestrial kingdom","telestial kingdom",""],
+["final judgement","Final Judgment",""],
+["law of chastety","law of chastity",""],["law of consegration","law of consecration",""],
+["elders corum","elders quorum",""],["elder's quorum","elders quorum",""],["elders forum","elders quorum",""],
+["quorum of the twelve apostels","Quorum of the Twelve Apostles",""],
+["first presidentsy","First Presidency",""],
+["general conferance","general conference",""],
+["sacramento meeting","sacrament meeting",""],["sacrament meating","sacrament meeting",""],
+["relieve society","Relief Society",""],
+["young women's","Young Women",""],["young mens","Young Men",""],
+["sunday scool","Sunday School",""],["family histry","family history",""],
+["eternal lyfe","eternal life",""],["word of wisdum","Word of Wisdom",""],
+["sacramento","sacrament","a"],["sacrement","sacrament",""],["sackrament","sacrament",""],
+["testimoney","testimony",""],["testamony","testimony",""],["testemony","testimony",""],
+["missionery","missionary",""],["missonary","missionary",""],
+["baptizm","baptism",""],["baptisim","baptism",""],
+["holy goat","Holy Ghost",""],["wholly ghost","Holy Ghost",""],
+["repentense","repentance",""],["repentence","repentance",""],
+["attonement","Atonement",""],["atonment","Atonement",""],["a tonement","Atonement",""],
+["gospal","gospel",""],["gosple","gospel",""],
+["preisthood","priesthood",""],["priest hood","priesthood",""],
+["word","ward","a"],["warred","ward","a"],
+["steak conference","stake conference",""],["steak president","stake president",""],["steak","stake","a"],
+["biship","bishop",""],
+["older","elder","a"],
+["tiding","tithing",""],["tything","tithing",""],
+["tempel","temple",""],
+["endowement","endowment",""],
+["ceiling","sealing","a"],
+["geneology","genealogy",""],["geneaology","genealogy",""],
+["ordinaton","ordination",""],
+["confermation","confirmation",""],
+["profit","prophet","a"],
+["apostel","apostle",""],["a postle","apostle",""],
+["revelaton","revelation",""],
+["read the sculptures","read the scriptures",""],["study the sculptures","study the scriptures",""],["sculptures","scriptures","a"],
+["fate","faith","a"],
+["satin","Satan","a"],
+["temptaton","temptation",""],
+["forgivness","forgiveness",""],
+["covenent","covenant",""],["covanant","covenant",""],
+["commandements","commandments",""],["commandmants","commandments",""],
+["sabath","Sabbath",""],["sabbeth","Sabbath",""],
+["salvaton","salvation",""],
+["ressurection","resurrection",""]
+];
+
+var customTerms = [];
+var customCorrections = [];   /* [{from,to,lang}] ユーザー追加の補正ペア */
+var disabledBuiltin = {};     /* corrKey -> true 無効化した組み込み補正 */
+var langA = "ja", langB = "en";
+var mode = "auto";              /* auto | a | b */
+var autoNext = "ja";            /* 自動モードで次に聞く言語id */
+var manualDir = "ab";           /* ab | ba */
+var listening = false;
+var wantListening = false;
+var speaking = false;
+var ttsOn = false;
+var recognition = null;
+var lastResult = null;
+var historyItems = [];
+var uiLang = "ja";
+var micOn = false;
+var statusDesc = null, statusSubDesc = null, bannerDesc = null;
+
+function $(id){return document.getElementById(id);}
+function allTerms(){
+  var list = BUILTIN.map(function(t){return {ja:t[0],en:t[1],yomi:t[2]||"",custom:false};});
+  customTerms.forEach(function(t){list.unshift({ja:t.ja,en:t.en,yomi:"",custom:true});});
+  return list;
+}
+function escRe(s){return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");}
+function isJaEnPair(){
+  return (langA === "ja" && langB === "en") || (langA === "en" && langB === "ja");
+}
+function otherId(id){ return id === langA ? langB : langA; }
+
+/* ================= UI言語切り替え ================= */
+var STR = {
+ja:{
+  title:"音声同時翻訳", uiLangLabel:"Language", uiLangSearchPlaceholder:"言語を検索（例：Español / Spanish / 한국어）", uiLangSearchLabel:"言語を検索", uiLangTranslating:"UIを{lang}に翻訳中…（終わるまで英語で表示します）", uiLangFallback:"UIの翻訳に失敗したため、英語で表示しています。通信環境を確認して、もう一度選び直してください。", modeGroupLabel:"認識言語モード", auto:"自動",
+  pairTitle:"言語ペア（話者A ⇄ 話者B）",
+  pairSearchPlaceholder:"言語を検索（例：Español / Spanish / 한국어）", pairSearchLabel:"言語を検索",
+  langALabel:"話者Aの言語", langBLabel:"話者Bの言語", pairSwapLabel:"AとBを入れ替え",
+  pairNote:"教会公式サイトの言語一覧（約140言語）のうち、音声認識（Chrome）と翻訳APIの両方に対応する{n}言語のみ表示しています。手話（American Sign Language）や未対応の言語は除外しました。",
+  supportLine:"{name}：音声認識 ○／翻訳 ○／読み上げ {tts}",
+  ttsYes:"○", ttsMaybe:"△（端末の音声次第）",
+  tts:"🔊 読み上げ", face:"⇅ 対面表示", start:"開始", stop:"停止",
+  statusInitial:"マイク開始を押して話してください",
+  statusSubInitial:"自動モードは話す人が替わるたびに{pair}を切り替えます。Chrome推奨。",
+  partner:"相手側", partnerTag:"相手側（{lang}）", translation:"訳文", translationTag:"訳文（{lang}）",
+  mainPlaceholder:"訳文がここに大きく出ます", partnerPlaceholder:"ここに訳文が出ます",
+  speakTranslation:"🔊 訳文を読み上げ", copyTranslation:"訳文をコピー", copied:"コピーしました", copy:"コピー",
+  swapTo:"次の話者：{lang}に切替",
+  manualTitle:"文字で入力して翻訳", manualDirLabel:"方向", manualDirGroupLabel:"翻訳方向",
+  manualPlaceholder:"選んだ方向で翻訳します（文字種で明らかな場合は自動判定）",
+  manualBtn:"翻訳する",
+  manualHint:"マイクが使えないときや、固有名詞を確認したいときにどうぞ。",
+  historyTitle:"履歴", historyCount:"直近20件", historyEmpty:"まだ翻訳がありません。",
+  dirArrow:"{src} → {tgt}", speak:"🔊 読み上げ",
+  glossTitle:"教会用語集",
+  glossDesc:"末日聖徒イエス・キリスト教会の定訳を優先して置き換えます。追加した用語と補正ペアはこのタブを開いている間だけ保持されます。残したい場合は「書き出す」で保存し、次回「読み込む」で戻してください（用語と補正ペアをまとめて書き出します）。",
+  correctionChip:"{from} → {to} と補正", correctionUndo:"タップでこの補正を取り消す",
+  corrTitle:"音声認識の補正ペア",
+  corrDesc:"「聖餐」が「生産」のように聞き取られたとき、教会の文脈で自動補正します。自分の補正ペアも追加できます（日本語・英語どちらも可）。補正が起きたら訳文の下に表示され、タップで取り消せます。",
+  corrFromPlaceholder:"聞き取り誤り（例：生産）", corrFromLabel:"補正前の表記",
+  corrToPlaceholder:"正しい表記（例：聖餐）", corrToLabel:"補正後の表記",
+  corrAdd:"補正を追加",
+  corrDelete:"{from} → {to} の補正を削除",
+  corrDisable:"組み込み補正 {from} → {to} を無効にする",
+  corrRestore:"戻す",
+  corrBuiltinTitle:"組み込みの補正（{n}件・タップで開閉）",
+  corrEmpty:"追加した補正ペアはまだありません。",
+  corrPairAdded:"補正ペアを追加しました",
+  glossPairOn:"現在のペア（日本語⇄English）では用語集の置換が有効です。",
+  glossPairOff:"用語集の置換は日本語⇄Englishペアのときだけ有効です（現在のペアでは誤置換を避けるため無効）。",
+  glossSearchPlaceholder:"用語を検索（日本語／English）", glossSearchLabel:"用語を検索",
+  exportTerms:"追加用語を書き出す", importTerms:"読み込む",
+  addJaPlaceholder:"日本語（例：聖餐）", addJaLabel:"追加する日本語",
+  addEnPlaceholder:"English（例：sacrament）", addEnLabel:"追加する英語",
+  addTerm:"用語を追加", addedBadge:"追加", deleteTerm:"{ja} を削除", noTermsFound:"見つかりませんでした。",
+  glossCount:"（{total}語）", glossCountAdded:"（{total}語・追加 {added}語）",
+  hintsTitle:"同音異義語で誤訳を減らすコツ",
+  hints:[
+    "単語単体より短い文で言うと認識が安定します（「聖餐」より「聖餐を受けます」、「証」より「証を述べます」）。",
+    "主語や助詞を省略しない。一文ごとに少し間を置くと区切りが正確になります。",
+    "「聖餐（せいさん）」「証（あかし）」など教会用語は用語集で定訳に置き換えます（日本語⇄Englishペアのとき）。かなで聞き取れた場合も補正します（例：せいさんかい→聖餐会）。「日の栄」「月の栄」「星の栄」の省略形でも反応します。",
+    "同音誤変換は教会の文脈で自動補正します（例：生産→聖餐、精霊→聖霊、真剣→神権）。補正が違っていたら、訳文の下の「○○ → ○○ と補正」をタップすると取り消せます。補正ペアは用語集の下で追加・削除できます。",
+    "訳が怪しかったら言い換えてもう一度。固有名詞は文字入力で確認すると確実です。",
+    "スマホは机の真ん中に置き、話す人の方へ向けると拾いやすくなります。"
+  ],
+  footerNavLabel:"関連リンク", linkGoogle:"Google翻訳（Androidアプリ）", linkChurch:"教会公式サイト（言語一覧）",
+  footerNote:"音声認識はブラウザ標準機能（Web Speech API）、翻訳は MyMemory Translation API（上限時は予備の翻訳先へ自動切替）を使います。Chrome推奨。読み上げ中は誤って拾わないよう認識を一時停止します。",
+  translating:"翻訳中…",
+  translateFailed:"翻訳に失敗しました（{err}）。原文のみ表示しています。通信環境を確認して、もう一度お試しください。",
+  errLimit:"翻訳APIの上限", errEmpty:"翻訳結果が空です",
+  translateFailedStatus:"翻訳できませんでした", showingOriginal:"原文を表示しています",
+  listening:"聞き取り中…", translated:"翻訳しました",
+  nextListenAuto:"次は{lang}で聞き取ります（自動モード）",
+  micNotAllowedBanner:"マイクの許可がありません。ブラウザのアドレスバー付近の設定からマイクを許可して、もう一度開始してください。",
+  micNotAllowedStatus:"マイクが許可されていません",
+  micNotFoundBanner:"マイクが見つかりませんでした。接続を確認してください。",
+  micNotFoundStatus:"マイクが見つかりません",
+  networkBanner:"音声認識の通信エラーです。インターネット接続を確認してください。",
+  srLangBanner:"このブラウザでは{lang}の音声認識が使えませんでした。Chromeで開くか、文字入力をご利用ください。",
+  listeningLang:"聞き取り中…（{lang}）",
+  autoSwitchSub:"話し終わると自動で相手の言語に切り替わります",
+  listeningInLang:"{lang}で聞き取っています",
+  stopped:"停止しました", stoppedSub:"開始を押すと再開します",
+  autoMode:"自動モード", langMode:"{lang}モード",
+  nextListen:"次は{lang}で聞き取ります",
+  listeningTranslateSub:"{lang}を聞き取って訳します",
+  nextSpeaker:"次の話者は{lang}", swapDone:"自動モードの聞き取り言語を切り替えました",
+  pairChanged:"言語ペアを変更しました", pairChangedSub:"{a} ⇄ {b} で翻訳します",
+  termAdded:"用語を追加しました",
+  noAddedTerms:"追加用語・補正ペアがまだありません", addTermFirst:"先に用語か補正ペアを追加してください",
+  termsImported:"用語を読み込みました", termsAddedCount:"{n}語を追加しました",
+  importFailedBanner:"用語ファイルの読み込みに失敗しました。書き出したJSONファイルを選んでください。",
+  unsupportedBannerMic:"このブラウザは音声認識（Web Speech API）に未対応です。Chromeで開くか、下の文字入力をご利用ください。",
+  unsupportedBannerInit:"このブラウザは音声認識（Web Speech API）に未対応です。Chromeで開くとマイク翻訳が使えます。文字入力の翻訳はこのまま使えます。",
+  unsupportedStatus:"音声認識に未対応のブラウザです",
+  unsupportedSub:"Chrome推奨。文字入力でも翻訳できます"
+},
+en:{
+  title:"Live Voice Translator", uiLangLabel:"Language", uiLangSearchPlaceholder:"Search languages (e.g. Español / Spanish / 한국어)", uiLangSearchLabel:"Search languages", uiLangTranslating:"Translating the interface into {lang}… (shown in English until it is ready)", uiLangFallback:"Interface translation failed, so it is shown in English. Check your connection and select the language again.", modeGroupLabel:"Recognition language mode", auto:"Auto",
+  pairTitle:"Language pair (Speaker A ⇄ Speaker B)",
+  pairSearchPlaceholder:"Search languages (e.g. Español / Spanish / 한국어)", pairSearchLabel:"Search languages",
+  langALabel:"Speaker A language", langBLabel:"Speaker B language", pairSwapLabel:"Swap A and B",
+  pairNote:"Of the roughly 140 languages on the official Church language list, only the {n} languages supported by both speech recognition (Chrome) and the translation API are shown. American Sign Language and other unsupported languages are excluded.",
+  supportLine:"{name}: speech recognition ○ / translation ○ / read aloud {tts}",
+  ttsYes:"○", ttsMaybe:"△ (depends on device voices)",
+  tts:"🔊 Read aloud", face:"⇅ Face-to-face", start:"Start", stop:"Stop",
+  statusInitial:"Press Start and speak",
+  statusSubInitial:"Auto mode switches between {pair} each time the speaker changes. Chrome recommended.",
+  partner:"Partner", partnerTag:"Partner ({lang})", translation:"Translation", translationTag:"Translation ({lang})",
+  mainPlaceholder:"The translation will appear here in large text", partnerPlaceholder:"Translation will appear here",
+  speakTranslation:"🔊 Read translation aloud", copyTranslation:"Copy translation", copied:"Copied", copy:"Copy",
+  swapTo:"Next speaker: switch to {lang}",
+  manualTitle:"Type to translate", manualDirLabel:"Direction", manualDirGroupLabel:"Translation direction",
+  manualPlaceholder:"Translates in the selected direction (auto-detected when the script is unambiguous)",
+  manualBtn:"Translate",
+  manualHint:"Useful when the microphone is unavailable or to check proper nouns.",
+  historyTitle:"History", historyCount:"Last 20", historyEmpty:"No translations yet.",
+  dirArrow:"{src} → {tgt}", speak:"🔊 Read aloud",
+  glossTitle:"Church glossary",
+  glossDesc:"Standard translations used by The Church of Jesus Christ of Latter-day Saints take priority. Added terms and correction pairs are kept only while this tab is open; export them to save them and import them next time (terms and corrections are exported together).",
+  correctionChip:"Corrected {from} → {to}", correctionUndo:"Tap to undo this correction",
+  corrTitle:"Speech-recognition corrections",
+  corrDesc:"When 「聖餐」 (sacrament) is misheard as 「生産」 (production), it is corrected automatically in the church context. You can add your own correction pairs (Japanese or English). Corrections appear under the translation; tap one to undo it.",
+  corrFromPlaceholder:"Misheard as (e.g. sacramento)", corrFromLabel:"Text before correction",
+  corrToPlaceholder:"Correct form (e.g. sacrament)", corrToLabel:"Text after correction",
+  corrAdd:"Add correction",
+  corrDelete:"Delete correction {from} → {to}",
+  corrDisable:"Disable built-in correction {from} → {to}",
+  corrRestore:"Restore",
+  corrBuiltinTitle:"Built-in corrections ({n}; tap to open/close)",
+  corrEmpty:"No correction pairs added yet.",
+  corrPairAdded:"Correction pair added",
+  glossPairOn:"Glossary replacement is active for the current pair (Japanese ⇄ English).",
+  glossPairOff:"Glossary replacement applies only to the Japanese ⇄ English pair (disabled for the current pair to avoid wrong replacements).",
+  glossSearchPlaceholder:"Search terms (Japanese / English)", glossSearchLabel:"Search terms",
+  exportTerms:"Export added terms", importTerms:"Import",
+  addJaPlaceholder:"Japanese (e.g. 聖餐)", addJaLabel:"Japanese term to add",
+  addEnPlaceholder:"English (e.g. sacrament)", addEnLabel:"English term to add",
+  addTerm:"Add term", addedBadge:"Added", deleteTerm:"Delete {ja}", noTermsFound:"No terms found.",
+  glossCount:"({total} terms)", glossCountAdded:"({total} terms · {added} added)",
+  hintsTitle:"Tips to avoid homophone mistranslations",
+  hints:[
+    "A short sentence is recognized more reliably than a single word (「聖餐を受けます」 rather than just 「聖餐」, 「証を述べます」 rather than just 「証」).",
+    "Do not omit subjects or particles. Pausing briefly between sentences helps the recognizer segment them correctly.",
+    "Church terms such as 「聖餐」 (seisan) and 「証」 (akashi) are replaced with their standard translations from the glossary (Japanese ⇄ English pair only). Kana mishearings are corrected too (e.g. せいさんかい → 聖餐会). The shortened forms 「日の栄」, 「月の栄」 and 「星の栄」 for the kingdoms of glory also work.",
+    "Homophone mishearings are corrected automatically in the church context (e.g. 生産 → 聖餐, 精霊 → 聖霊, 真剣 → 神権). If a correction is wrong, tap the 「Corrected ○○ → ○○」 chip under the translation to undo it. Correction pairs can be added or removed below the glossary.",
+    "If a translation looks off, rephrase and try again. For proper nouns, typing is the most reliable way to check.",
+    "Place the phone in the middle of the table, facing the speaker, so it picks up voices more easily."
+  ],
+  footerNavLabel:"Related links", linkGoogle:"Google Translate (Android app)", linkChurch:"Official Church website (language list)",
+  footerNote:"Speech recognition uses the browser's built-in Web Speech API, and translation uses the MyMemory Translation API (switching automatically to a backup service at its limit). Chrome recommended. Recognition pauses while reading aloud so it does not pick up its own voice.",
+  translating:"Translating…",
+  translateFailed:"Translation failed ({err}). Showing the original text only. Check your connection and try again.",
+  errLimit:"translation API limit reached", errEmpty:"empty translation result",
+  translateFailedStatus:"Couldn't translate", showingOriginal:"Showing the original text",
+  listening:"Listening…", translated:"Translated",
+  nextListenAuto:"Next, listening in {lang} (auto mode)",
+  micNotAllowedBanner:"Microphone access is not allowed. Allow the microphone in your browser's site settings, then press Start again.",
+  micNotAllowedStatus:"Microphone not allowed",
+  micNotFoundBanner:"No microphone was found. Please check the connection.",
+  micNotFoundStatus:"Microphone not found",
+  networkBanner:"Speech recognition network error. Please check your internet connection.",
+  srLangBanner:"Speech recognition for {lang} is not available in this browser. Open this page in Chrome, or use the text input below.",
+  listeningLang:"Listening… ({lang})",
+  autoSwitchSub:"When you finish speaking, it switches to the other language automatically",
+  listeningInLang:"Listening in {lang}",
+  stopped:"Stopped", stoppedSub:"Press Start to resume",
+  autoMode:"Auto mode", langMode:"{lang} mode",
+  nextListen:"Next, listening in {lang}",
+  listeningTranslateSub:"Listening in {lang} and translating it",
+  nextSpeaker:"Next speaker: {lang}", swapDone:"Switched the auto-mode listening language",
+  pairChanged:"Language pair changed", pairChangedSub:"Translating {a} ⇄ {b}",
+  termAdded:"Term added",
+  noAddedTerms:"No added terms or corrections yet", addTermFirst:"Add a term or a correction pair first",
+  termsImported:"Terms imported", termsAddedCount:"Added {n} terms",
+  importFailedBanner:"Could not import the glossary file. Please choose a JSON file exported from here.",
+  unsupportedBannerMic:"This browser does not support speech recognition (Web Speech API). Open this page in Chrome, or use the text input below.",
+  unsupportedBannerInit:"This browser does not support speech recognition (Web Speech API). Open it in Chrome for microphone translation; text translation still works here.",
+  unsupportedStatus:"Speech recognition is not supported in this browser",
+  unsupportedSub:"Chrome recommended. You can still translate typed text"
+}
+};
+uiDict = STR.ja;
+uiDictCache = {ja: STR.ja, en: STR.en};
+function S(key, params){ return {k:key, p:params || {}}; }
+function R(text){ return {raw:text}; }
+function resolveDesc(d){
+  if(d == null) return "";
+  if(typeof d === "string") return d;
+  if(d.raw !== undefined) return d.raw;
+  return tr(d.k, d.p);
+}
+var uiDict; /* STR定義直後に初期化済み */
+var uiDictCache;
+var uiLangToken = 0;
+function tr(key, params){
+  var str = (uiDict && uiDict[key]) || STR.en[key] || STR.ja[key] || key;
+  if(typeof str !== "string") return key;
+  return str.replace(/\{(\w+)\}/g, function(m, name){
+    var v = params ? params[name] : null;
+    if(v && typeof v === "object") return resolveDesc(v);
+    return v == null ? "" : String(v);
+  });
+}
+function renderStatus(){
+  $("status").textContent = resolveDesc(statusDesc);
+  $("statusSub").textContent = resolveDesc(statusSubDesc);
+}
+function renderBanner(){
+  var b = $("banner"), msg = resolveDesc(bannerDesc);
+  if(msg){ b.textContent = msg; b.classList.add("show"); }
+  else { b.textContent = ""; b.classList.remove("show"); }
+}
+statusDesc = S("statusInitial");
+statusSubDesc = S("statusSubInitial",{pair:R("日本語 ⇄ English")});
+
+/* ---------- 言語ペアUI ---------- */
+function ttsSupport(id){
+  if(!("speechSynthesis" in window)) return false;
+  var voices = window.speechSynthesis.getVoices() || [];
+  if(!voices.length) return false;
+  var want = langObj(id).tts.toLowerCase();
+  var base = want.split("-")[0];
+  return voices.some(function(v){
+    var vl = (v.lang || "").toLowerCase().replace("_","-");
+    return vl === want || vl.split("-")[0] === base;
+  });
+}
+function renderSupportNote(){
+  function line(id){
+    return tr("supportLine",{name:langName(id), tts:tr(ttsSupport(id) ? "ttsYes" : "ttsMaybe")});
+  }
+  $("supportNote").textContent = line(langA) + "　／　" + line(langB);
+}
+function renderLangSelects(){
+  var q = $("pairSearch").value.trim().toLowerCase();
+  [["langASelect",langA],["langBSelect",langB]].forEach(function(pair){
+    var sel = $(pair[0]), current = pair[1];
+    sel.innerHTML = "";
+    LANGS.forEach(function(l){
+      var o = LANG_BY_ID[l[0]];
+      var match = !q || o.name.toLowerCase().indexOf(q) !== -1 ||
+        o.en.toLowerCase().indexOf(q) !== -1 || o.id.toLowerCase().indexOf(q) !== -1;
+      if(!match && o.id !== current) return;
+      var opt = document.createElement("option");
+      opt.value = o.id;
+      opt.textContent = o.name + (o.name !== o.en ? " (" + o.en + ")" : "");
+      if(o.id === current) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.value = current;
+  });
+}
+function updatePairUI(){
+  renderLangSelects();
+  renderSupportNote();
+  $("modeABtn").textContent = langName(langA);
+  $("modeBBtn").textContent = langName(langB);
+  $("dirABBtn").textContent = langName(langA) + " → " + langName(langB);
+  $("dirBABtn").textContent = langName(langB) + " → " + langName(langA);
+  $("glossPairNote").textContent = tr(isJaEnPair() ? "glossPairOn" : "glossPairOff");
+  updateSwapBtn();
+}
+function setPair(a, b, announce){
+  langA = a; langB = b;
+  autoNext = langA;
+  updatePairUI();
+  if(announce){
+    setStatus(S("pairChanged"), S("pairChangedSub",{a:R(langName(langA)), b:R(langName(langB))}));
+  }
+  if(wantListening && recognition){ try{ recognition.stop(); }catch(e){} }
+}
+
+function renderUiLangSelect(){
+  var q = $("uiLangSearch").value.trim().toLowerCase();
+  var sel = $("uiLangSelect");
+  sel.innerHTML = "";
+  LANGS.forEach(function(l){
+    var o = LANG_BY_ID[l[0]];
+    var match = !q || o.name.toLowerCase().indexOf(q) !== -1 ||
+      o.en.toLowerCase().indexOf(q) !== -1 || o.id.toLowerCase().indexOf(q) !== -1;
+    if(!match && o.id !== uiLang) return;
+    var opt = document.createElement("option");
+    opt.value = o.id;
+    opt.textContent = o.name + (o.name !== o.en ? " (" + o.en + ")" : "");
+    if(o.id === uiLang) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  sel.value = uiLang;
+}
+function applyI18n(){
+  document.documentElement.lang = uiLang;
+  document.documentElement.dir = (uiLang === "ar" || uiLang === "ur" || uiLang === "fa" || uiLang === "he") ? "rtl" : "ltr";
+  document.title = tr("title");
+  $("uiLangLabel").textContent = "Language";
+  $("uiLangSelect").setAttribute("aria-label", "Language");
+  $("uiLangSearch").placeholder = tr("uiLangSearchPlaceholder");
+  $("uiLangSearch").setAttribute("aria-label", tr("uiLangSearchLabel"));
+  renderUiLangSelect();
+  $("pairTitle").textContent = tr("pairTitle");
+  $("pairSearch").placeholder = tr("pairSearchPlaceholder");
+  $("pairSearch").setAttribute("aria-label", tr("pairSearchLabel"));
+  $("langALabel").textContent = tr("langALabel");
+  $("langBLabel").textContent = tr("langBLabel");
+  $("pairSwapBtn").setAttribute("aria-label", tr("pairSwapLabel"));
+  $("pairSwapBtn").title = tr("pairSwapLabel");
+  $("pairNote").textContent = tr("pairNote",{n:LANGS.length});
+  $("modeSeg").setAttribute("aria-label", tr("modeGroupLabel"));
+  $("modeAutoBtn").textContent = tr("auto");
+  $("ttsToggle").textContent = tr("tts");
+  $("faceToggle").textContent = tr("face");
+  setMicUI(micOn);
+  if(lastResult){
+    $("mainTag").textContent = tr("translationTag",{lang:R(langName(lastResult.tgt))});
+    $("partnerTag").textContent = tr("partnerTag",{lang:R(langName(lastResult.tgt))});
+  }else{
+    $("mainTag").textContent = tr("translation");
+    $("partnerTag").textContent = tr("partner");
+    if($("translation").classList.contains("placeholder")) $("translation").textContent = tr("mainPlaceholder");
+    if($("partnerTranslation").classList.contains("placeholder")) $("partnerTranslation").textContent = tr("partnerPlaceholder");
+  }
+  $("speakBtn").textContent = tr("speakTranslation");
+  $("copyBtn").textContent = tr("copyTranslation");
+  $("manualTitle").textContent = tr("manualTitle");
+  $("manualDirLabel").textContent = tr("manualDirLabel");
+  $("manualDirSeg").setAttribute("aria-label", tr("manualDirGroupLabel"));
+  $("manualText").placeholder = tr("manualPlaceholder");
+  $("manualBtn").textContent = tr("manualBtn");
+  $("manualHint").textContent = tr("manualHint");
+  $("historyTitle").textContent = tr("historyTitle");
+  $("historyCount").textContent = tr("historyCount");
+  $("historyEmpty").textContent = tr("historyEmpty");
+  renderHistory();
+  $("glossTitle").textContent = tr("glossTitle");
+  $("glossDesc").textContent = tr("glossDesc");
+  $("glossSearch").placeholder = tr("glossSearchPlaceholder");
+  $("glossSearch").setAttribute("aria-label", tr("glossSearchLabel"));
+  $("exportBtn").textContent = tr("exportTerms");
+  $("importBtn").textContent = tr("importTerms");
+  $("addJa").placeholder = tr("addJaPlaceholder");
+  $("addJa").setAttribute("aria-label", tr("addJaLabel"));
+  $("addEn").placeholder = tr("addEnPlaceholder");
+  $("addEn").setAttribute("aria-label", tr("addEnLabel"));
+  $("addTermBtn").textContent = tr("addTerm");
+  $("corrTitle").textContent = tr("corrTitle");
+  $("corrDesc").textContent = tr("corrDesc");
+  $("corrFrom").placeholder = tr("corrFromPlaceholder");
+  $("corrFrom").setAttribute("aria-label", tr("corrFromLabel"));
+  $("corrTo").placeholder = tr("corrToPlaceholder");
+  $("corrTo").setAttribute("aria-label", tr("corrToLabel"));
+  $("corrAddBtn").textContent = tr("corrAdd");
+  renderGlossary();
+  renderCorrections();
+  if(lastResult) renderCorrectionChips();
+  $("hintsTitle").textContent = tr("hintsTitle");
+  var hintItems = document.querySelectorAll("#hintsList li");
+  ((uiDict && uiDict.hints) || STR.en.hints).forEach(function(text, i){ if(hintItems[i]) hintItems[i].textContent = text; });
+  $("footerNav").setAttribute("aria-label", tr("footerNavLabel"));
+  $("linkGoogle").textContent = tr("linkGoogle");
+  $("linkChurch").textContent = tr("linkChurch");
+  $("footerNote").textContent = tr("footerNote");
+  updatePairUI();
+  renderStatus();
+  renderBanner();
+}
+
+/* ---------- 言語判定（文字種で明らかな場合のみ） ---------- */
+function detectScriptLang(text){
+  if(/[ぁ-んァ-ヶ]/.test(text)) return "ja";
+  if(/[가-힣]/.test(text)) return "ko";
+  if(/[\u0E00-\u0E7F]/.test(text)) return "th";
+  if(/[\u1780-\u17FF]/.test(text)) return "km";
+  if(/[\u10A0-\u10FF]/.test(text)) return "ka";
+  if(/[\u1200-\u137F]/.test(text)) return "am";
+  if(/[\u0370-\u03FF]/.test(text)) return "el";
+  if(/[\u0980-\u09FF]/.test(text)) return "bn";
+  if(/[\u0B80-\u0BFF]/.test(text)) return "ta";
+  if(/[\u0C00-\u0C7F]/.test(text)) return "te";
+  if(/[\u0D80-\u0DFF]/.test(text)) return "si";
+  if(/[\u0530-\u058F]/.test(text)) return "hy";
+  if(/[\u0590-\u05FF]/.test(text)) return "he";
+  if(/[\u0E80-\u0EFF]/.test(text)) return "lo";
+  if(/[\u1000-\u109F]/.test(text)) return "my";
+  if(/[\u0C80-\u0CFF]/.test(text)) return "kn";
+  if(/[\u0D00-\u0D7F]/.test(text)) return "ml";
+  if(/[\u0A80-\u0AFF]/.test(text)) return "gu";
+  if(/[\u0A00-\u0A7F]/.test(text)) return "pa";
+  return null;
+}
+function detectJaEn(text){
+  var kana = (text.match(/[ぁ-んァ-ヶ]/g)||[]).length;
+  var kanji = (text.match(/[一-龯]/g)||[]).length;
+  var latin = (text.match(/[A-Za-z]/g)||[]).length;
+  if(kana > 0) return "ja";
+  if(latin > 0 && latin >= kanji) return "en";
+  if(kanji > 0) return "ja";
+  return null;
+}
+
+/* ---------- 用語置換（日本語⇄Englishのみ） ---------- */
+function applyGlossary(text, src){
+  var terms = allTerms().slice().sort(function(a,b){
+    return (src === "ja" ? b.ja.length - a.ja.length : b.en.length - a.en.length);
+  });
+  var used = [], out = text;
+  terms.forEach(function(t){
+    var token = "XTERM" + used.length + "X";
+    var hit = false;
+    if(src === "ja"){
+      if(out.indexOf(t.ja) !== -1){ out = out.split(t.ja).join(" " + token + " "); hit = true; }
+    }else{
+      var re = new RegExp("\\b" + escRe(t.en) + "(s|es)?\\b","gi");
+      if(re.test(out)){ out = out.replace(re, " " + token + " "); hit = true; }
+    }
+    if(hit) used.push(t);
+  });
+  return {text: out.replace(/\s+/g," ").trim(), used: used};
+}
+function restoreTerms(text, used, tgt){
+  var out = text.replace(/XTERM(\d+)X/gi, function(m, n){
+    var t = used[Number(n)];
+    return t ? (tgt === "en" ? t.en : t.ja) : m;
+  });
+  if(tgt === "en"){
+    out = out.replace(/\bHoly Spirit\b/g, "Holy Ghost");
+    out = out.replace(/\s+([,.!?;:])/g, "$1").trim();
+    if(out) out = out.charAt(0).toUpperCase() + out.slice(1);
+  }else if(tgt === "ja"){
+    out = out.replace(/\s+/g, "").replace(/([。！？、])+/g, "$1");
+  }
+  return out;
+}
+/* ---------- 認識結果の補正 ---------- */
+function corrKey(lang, from, to){ return lang + "|" + from + "|" + to; }
+function jaCondOk(text, pos, from, cond){
+  if(!cond) return true;
+  var followChars = "はがをにへとでやかも", negBefore = [], negAfter = [];
+  cond.split("|").forEach(function(part){
+    if(part === "n") followChars = "はがをにへとでやかも";
+    else if(part.indexOf("f:") === 0) followChars = part.slice(2);
+    else if(part.charAt(0) === "!") negBefore = part.slice(1).split(",");
+    else if(part.charAt(0) === "~") negAfter = part.slice(1).split(",");
+  });
+  var rest = text.slice(pos + from.length);
+  var before = text.slice(0, pos);
+  for(var i = 0; i < negBefore.length; i++){
+    if(negBefore[i] && before.slice(-negBefore[i].length) === negBefore[i]) return false;
+  }
+  for(var j = 0; j < negAfter.length; j++){
+    if(negAfter[j] && rest.indexOf(negAfter[j]) === 0) return false;
+  }
+  if(rest === "") return true;
+  var c = rest.charAt(0);
+  if("。、！？!?・」』）) \uE000".indexOf(c) !== -1) return true;
+  if(followChars.indexOf(c) !== -1) return true;
+  if(/^(です|でした|でしょう)/.test(rest)) return true;
+  return false;
+}
+/* skipKeys: この発話だけ取り消す補正（チップのタップで指定）
+   opts.skipAlone: 途中結果の表示用に単体条件の補正をしない */
+function applyCorrections(text, lang, skipKeys, opts){
+  skipKeys = skipKeys || {};
+  opts = opts || {};
+  var rules = [];
+  customCorrections.forEach(function(c){
+    if(c.lang === lang) rules.push({from:c.from, to:c.to, cond:"", custom:true, key:corrKey(lang, c.from, c.to)});
+  });
+  (lang === "ja" ? CORRECTIONS_JA : CORRECTIONS_EN).forEach(function(r){
+    var key = corrKey(lang, r[0], r[1]);
+    if(disabledBuiltin[key]) return;
+    rules.push({from:r[0], to:r[1], cond:r[2] || "", custom:false, key:key});
+  });
+  rules = rules.filter(function(r){
+    return !skipKeys[r.key] && r.from !== r.to && !(opts.skipAlone && r.cond === "a");
+  });
+  /* 長い語から先に当て、置換済み部分はプレースホルダで守って二重補正を防ぐ */
+  rules.sort(function(a, b){
+    return (b.from.length - a.from.length) || ((b.custom ? 1 : 0) - (a.custom ? 1 : 0));
+  });
+  var out = text, placeholders = [], found = {}, order = [];
+  function placeholder(to){
+    placeholders.push(to);
+    return "\uE000" + (placeholders.length - 1) + "\uE001";
+  }
+  function record(rule, matched){
+    if(!found[rule.key]){
+      found[rule.key] = {from:matched, to:rule.to, key:rule.key, count:0};
+      order.push(found[rule.key]);
+    }
+    found[rule.key].count++;
+  }
+  rules.forEach(function(rule){
+    if(rule.cond === "a"){
+      var m = out.match(/^(\s*)(.+?)([。．.!?！？]*\s*)$/);
+      if(m){
+        var eq = lang === "en"
+          ? m[2].toLowerCase() === rule.from.toLowerCase()
+          : m[2] === rule.from;
+        if(eq){ record(rule, m[2]); out = m[1] + placeholder(rule.to) + m[3]; }
+      }
+      return;
+    }
+    if(lang === "en"){
+      var re = new RegExp("\\b" + escRe(rule.from) + "\\b", "gi");
+      out = out.replace(re, function(matched){
+        record(rule, matched);
+        return placeholder(rule.to);
+      });
+      return;
+    }
+    var result = "", idx = 0;
+    while(true){
+      var pos = out.indexOf(rule.from, idx);
+      if(pos === -1){ result += out.slice(idx); break; }
+      if(jaCondOk(out, pos, rule.from, rule.cond)){
+        result += out.slice(idx, pos) + placeholder(rule.to);
+        record(rule, rule.from);
+        idx = pos + rule.from.length;
+      }else{
+        result += out.slice(idx, pos + 1);
+        idx = pos + 1;
+      }
+    }
+    out = result;
+  });
+  out = out.replace(/\uE000(\d+)\uE001/g, function(m, n){
+    return placeholders[Number(n)] !== undefined ? placeholders[Number(n)] : m;
+  });
+  return {text: out, corrections: order};
+}
+function renderCorrectionChips(){
+  var box = $("correctionChips");
+  box.innerHTML = "";
+  if(!lastResult || !lastResult.corrections || !lastResult.corrections.length) return;
+  lastResult.corrections.forEach(function(c){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = tr("correctionChip", {from:R(c.from), to:R(c.to)}) + " ✕";
+    b.title = tr("correctionUndo");
+    b.setAttribute("aria-label", tr("correctionUndo") + ": " + c.from + " → " + c.to);
+    b.addEventListener("click", function(){
+      var skip = {};
+      Object.keys(lastResult.skipKeys || {}).forEach(function(k){ skip[k] = true; });
+      skip[c.key] = true;
+      translate(lastResult.rawText, lastResult.src, {skipCorrections: skip});
+    });
+    box.appendChild(b);
+  });
+}
+
+/* ---------- 翻訳 ---------- */
+function setStatus(main, sub){
+  statusDesc = main;
+  if(sub !== undefined) statusSubDesc = sub;
+  renderStatus();
+}
+function showBanner(msg){
+  bannerDesc = msg || null;
+  renderBanner();
+}
+
+function translate(rawText, srcHint, opts){
+  opts = opts || {};
+  var text = (rawText || "").trim();
+  if(!text) return Promise.resolve();
+  var src = srcHint;
+  if(!src){
+    var detected = detectScriptLang(text);
+    if(detected && (detected === langA || detected === langB)) src = detected;
+    else if(isJaEnPair() && detectJaEn(text)) src = detectJaEn(text);
+    else src = manualDir === "ab" ? langA : langB;
+  }
+  if(src !== langA && src !== langB) src = langA;
+  var tgt = otherId(src);
+  var useGloss = isJaEnPair();
+  var corr = (src === "ja" || src === "en")
+    ? applyCorrections(text, src, opts.skipCorrections || {})
+    : {text: text, corrections: []};
+  var original = corr.text;
+  var applied = useGloss ? applyGlossary(original, src) : {text: original, used: []};
+
+  setStatus(S("translating"), S("dirArrow",{src:R(langName(src)),tgt:R(langName(tgt))}));
+
+  return fetchMyMemory(applied.text, langObj(src).tr, langObj(tgt).tr)
+  .catch(function(){ return fetchGoogle(applied.text, langObj(src).tr, langObj(tgt).tr); })
+  .then(function(translated){
+    var finalText = useGloss ? restoreTerms(translated, applied.used, tgt) : translated.trim();
+    showResult(src, tgt, original, finalText, applied.used, null,
+      corr.corrections, text, opts.skipCorrections || {});
+  }).catch(function(err){
+    showResult(src, tgt, original, original, applied.used,
+      S("translateFailed",{err:/^HTTP /.test(err.message) ? {raw:err.message} : S(err.message)}),
+      corr.corrections, text, opts.skipCorrections || {});
+  });
+}
+
+function fetchMyMemory(text, src, tgt){
+  var url = "https://api.mymemory.translated.net/get?q=" +
+    encodeURIComponent(text) + "&langpair=" + src + "|" + tgt;
+  return fetch(url).then(function(r){
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function(data){
+    var translated = data && data.responseData && data.responseData.translatedText;
+    if(!translated || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID/i.test(translated)){
+      throw new Error("errLimit");
+    }
+    return translated;
+  });
+}
+function fetchGoogle(text, src, tgt){
+  var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" +
+    src + "&tl=" + tgt + "&dt=t&q=" + encodeURIComponent(text);
+  return fetch(url).then(function(r){
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function(data){
+    if(!data || !Array.isArray(data[0])) throw new Error("errEmpty");
+    var translated = data[0].map(function(seg){ return seg && seg[0] ? seg[0] : ""; }).join("");
+    if(!translated.trim()) throw new Error("errEmpty");
+    return translated;
+  });
+}
+
+function showResult(src, tgt, original, translation, used, errorMsg, corrections, rawText, skipKeys){
+  lastResult = {src:src, tgt:tgt, original:original, translation:translation,
+    corrections:corrections || [], rawText:rawText || original, skipKeys:skipKeys || {}};
+  renderCorrectionChips();
+  var tEl = $("translation");
+  tEl.textContent = translation;
+  tEl.classList.remove("placeholder");
+  $("original").textContent = original;
+  $("interim").textContent = "";
+  $("mainTag").textContent = tr("translationTag",{lang:R(langName(tgt))});
+  $("partnerTranslation").textContent = translation;
+  $("partnerTranslation").classList.remove("placeholder");
+  $("partnerOriginal").textContent = original;
+  $("partnerTag").textContent = tr("partnerTag",{lang:R(langName(tgt))});
+
+  var chips = $("termChips");
+  chips.innerHTML = "";
+  (used || []).forEach(function(t){
+    var s = document.createElement("span");
+    s.textContent = t.ja + " = " + t.en;
+    chips.appendChild(s);
+  });
+
+  if(errorMsg){ showBanner(errorMsg); setStatus(S("translateFailedStatus"), S("showingOriginal")); }
+  else{
+    showBanner("");
+    setStatus(listening ? S("listening") : S("translated"),
+      S("nextListenAuto",{lang:R(langName(autoNext))}));
+  }
+  addHistory(src, tgt, original, translation);
+  if(ttsOn && !errorMsg) speak(translation, tgt);
+}
+
+/* ---------- 読み上げ ---------- */
+function speak(text, langId){
+  if(!("speechSynthesis" in window) || !text) return;
+  window.speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = langObj(langId).tts;
+  u.rate = 0.95;
+  speaking = true;
+  if(recognition && listening){ try{ recognition.stop(); }catch(e){} }
+  u.onend = u.onerror = function(){
+    speaking = false;
+    if(wantListening) startRecognition();
+  };
+  window.speechSynthesis.speak(u);
+}
+if("speechSynthesis" in window){
+  window.speechSynthesis.onvoiceschanged = function(){ renderSupportNote(); };
+}
+
+/* ---------- 履歴 ---------- */
+function addHistory(src, tgt, original, translation){
+  historyItems.unshift({src:src,tgt:tgt,original:original,translation:translation,
+    time:new Date().toLocaleTimeString(langObj(uiLang).tts,{hour:"2-digit",minute:"2-digit"})});
+  historyItems = historyItems.slice(0,20);
+  renderHistory();
+}
+function renderHistory(){
+  var ul = $("history");
+  ul.innerHTML = "";
+  $("historyEmpty").style.display = historyItems.length ? "none" : "";
+  historyItems.forEach(function(h){
+    var li = document.createElement("li");
+    var meta = document.createElement("div"); meta.className = "meta";
+    var dir = document.createElement("span"); dir.className = "dir";
+    dir.textContent = tr("dirArrow",{src:R(langName(h.src)),tgt:R(langName(h.tgt))});
+    var time = document.createElement("span"); time.textContent = h.time;
+    var btns = document.createElement("span"); btns.className = "row-btns";
+    var speakB = document.createElement("button"); speakB.type = "button"; speakB.textContent = tr("speak");
+    speakB.addEventListener("click", function(){ speak(h.translation, h.tgt); });
+    var copyB = document.createElement("button"); copyB.type = "button"; copyB.textContent = tr("copy");
+    copyB.addEventListener("click", function(){ copyText(h.translation, copyB); });
+    btns.appendChild(speakB); btns.appendChild(copyB);
+    meta.appendChild(dir); meta.appendChild(time); meta.appendChild(btns);
+    var src = document.createElement("p"); src.className = "src"; src.textContent = h.original;
+    var dst = document.createElement("p"); dst.className = "dst"; dst.textContent = h.translation;
+    li.appendChild(meta); li.appendChild(src); li.appendChild(dst);
+    ul.appendChild(li);
+  });
+}
+function copyText(text, btn){
+  function done(){ if(btn){ btn.textContent = tr("copied"); setTimeout(function(){ btn.textContent = tr(btn.id === "copyBtn" ? "copyTranslation" : "copy"); },1400);} }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(function(){});
+  }
+}
+
+/* ---------- 音声認識 ---------- */
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function currentListenId(){
+  if(mode === "a") return langA;
+  if(mode === "b") return langB;
+  return autoNext;
+}
+function updateSwapBtn(){
+  $("swapBtn").textContent = tr("swapTo",{lang:R(langName(otherId(autoNext)))});
+}
+function buildRecognition(){
+  var rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  rec.onresult = function(ev){
+    var interim = "";
+    for(var i = ev.resultIndex; i < ev.results.length; i++){
+      var r = ev.results[i];
+      if(r.isFinal){
+        var text = r[0].transcript.trim();
+        if(text){
+          var src = currentListenId();
+          if(mode === "auto" && isJaEnPair()){
+            var detected = detectJaEn(text);
+            if(detected) src = detected;
+          }
+          if(mode === "auto"){
+            autoNext = otherId(src);
+            updateSwapBtn();
+          }
+          translate(text, src);
+          if(mode === "auto" && wantListening && !speaking){
+            try{ rec.stop(); }catch(e){}
+          }
+        }
+      }else{
+        interim += r[0].transcript;
+      }
+    }
+    if(interim){
+      var lid = currentListenId();
+      var disp = (lid === "ja" || lid === "en")
+        ? applyCorrections(interim.trim(), lid, {}, {skipAlone:true}).text
+        : interim;
+      $("interim").textContent = "… " + disp;
+    }
+  };
+  rec.onerror = function(ev){
+    if(ev.error === "not-allowed" || ev.error === "service-not-allowed"){
+      wantListening = false; setMicUI(false);
+      showBanner(S("micNotAllowedBanner"));
+      setStatus(S("micNotAllowedStatus"));
+    }else if(ev.error === "audio-capture"){
+      wantListening = false; setMicUI(false);
+      showBanner(S("micNotFoundBanner"));
+      setStatus(S("micNotFoundStatus"));
+    }else if(ev.error === "language-not-supported"){
+      wantListening = false; setMicUI(false);
+      showBanner(S("srLangBanner",{lang:R(langName(currentListenId()))}));
+    }else if(ev.error === "network"){
+      showBanner(S("networkBanner"));
+    }
+  };
+  rec.onend = function(){
+    listening = false;
+    if(wantListening && !speaking){
+      setTimeout(function(){ if(wantListening && !speaking) startRecognition(); }, 250);
+    }else{
+      setMicUI(false);
+    }
+  };
+  return rec;
+}
+function startRecognition(){
+  if(!SR || listening || speaking) return;
+  recognition = buildRecognition();
+  recognition.lang = langObj(currentListenId()).sr;
+  try{
+    recognition.start();
+    listening = true;
+    setMicUI(true);
+    setStatus(S("listeningLang",{lang:R(langName(currentListenId()))}),
+      mode === "auto" ? S("autoSwitchSub") : S("listeningInLang",{lang:R(langName(currentListenId()))}));
+  }catch(e){ /* already started */ }
+}
+function stopRecognition(){
+  wantListening = false;
+  if(recognition){ try{ recognition.stop(); }catch(e){} }
+  listening = false;
+  setMicUI(false);
+  setStatus(S("stopped"), S("stoppedSub"));
+}
+function setMicUI(on){
+  micOn = on;
+  var b = $("micBtn");
+  b.classList.toggle("listening", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  $("micLabel").textContent = tr(on ? "stop" : "start");
+}
+
+$("micBtn").addEventListener("click", function(){
+  if(!SR){
+    showBanner(S("unsupportedBannerMic"));
+    return;
+  }
+  showBanner("");
+  if(wantListening){ stopRecognition(); }
+  else{ wantListening = true; startRecognition(); }
+});
+
+/* ---------- ペア・モード・トグル ---------- */
+$("pairSearch").addEventListener("input", renderLangSelects);
+$("langASelect").addEventListener("change", function(){
+  var v = this.value;
+  setPair(v, v === langB ? langA : langB, true);
+});
+$("langBSelect").addEventListener("change", function(){
+  var v = this.value;
+  setPair(v === langA ? langB : langA, v, true);
+});
+$("pairSwapBtn").addEventListener("click", function(){
+  setPair(langB, langA, true);
+});
+document.querySelectorAll("#modeSeg button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    mode = btn.getAttribute("data-mode");
+    document.querySelectorAll("#modeSeg button").forEach(function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+    if(mode === "a") autoNext = langA;
+    if(mode === "b") autoNext = langB;
+    updateSwapBtn();
+    setStatus(mode === "auto" ? S("autoMode") : S("langMode",{lang:R(langName(currentListenId()))}),
+      mode === "auto" ? S("nextListen",{lang:R(langName(autoNext))}) : S("listeningTranslateSub",{lang:R(langName(currentListenId()))}));
+    if(wantListening && recognition){ try{ recognition.stop(); }catch(e){} }
+  });
+});
+document.querySelectorAll("#manualDirSeg button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    manualDir = btn.getAttribute("data-dir");
+    document.querySelectorAll("#manualDirSeg button").forEach(function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+  });
+});
+$("swapBtn").addEventListener("click", function(){
+  autoNext = otherId(autoNext);
+  updateSwapBtn();
+  setStatus(S("nextSpeaker",{lang:R(langName(autoNext))}), S("swapDone"));
+  if(wantListening && recognition){ try{ recognition.stop(); }catch(e){} }
+});
+$("ttsToggle").addEventListener("click", function(){
+  ttsOn = !ttsOn;
+  this.setAttribute("aria-pressed", ttsOn ? "true" : "false");
+  if(!ttsOn && "speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+$("faceToggle").addEventListener("click", function(){
+  var on = document.body.classList.toggle("face");
+  this.setAttribute("aria-pressed", on ? "true" : "false");
+});
+$("speakBtn").addEventListener("click", function(){
+  if(lastResult) speak(lastResult.translation, lastResult.tgt);
+});
+$("copyBtn").addEventListener("click", function(){
+  if(lastResult) copyText(lastResult.translation, this);
+});
+$("manualBtn").addEventListener("click", function(){
+  var v = $("manualText").value.trim();
+  if(v) translate(v, null);
+});
+$("manualText").addEventListener("keydown", function(ev){
+  if(ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) $("manualBtn").click();
+});
+
+/* ---------- 用語集UI ---------- */
+function renderGlossary(){
+  var q = $("glossSearch").value.trim().toLowerCase();
+  var terms = allTerms();
+  $("glossCount").textContent = tr(customTerms.length ? "glossCountAdded" : "glossCount",
+    {total:terms.length, added:customTerms.length});
+  var ul = $("glossList");
+  ul.innerHTML = "";
+  var shown = 0;
+  terms.forEach(function(t){
+    if(q && t.ja.toLowerCase().indexOf(q) === -1 && t.en.toLowerCase().indexOf(q) === -1 &&
+       (t.yomi || "").indexOf(q) === -1) return;
+    shown++;
+    var li = document.createElement("li");
+    var ja = document.createElement("span"); ja.className = "ja"; ja.textContent = t.ja;
+    li.appendChild(ja);
+    if(t.yomi){
+      var y = document.createElement("span"); y.className = "yomi"; y.textContent = "（" + t.yomi + "）";
+      li.appendChild(y);
+    }
+    if(t.custom){
+      var badge = document.createElement("span"); badge.className = "custom-badge"; badge.textContent = tr("addedBadge");
+      li.appendChild(badge);
+    }
+    var en = document.createElement("span"); en.className = "en"; en.textContent = t.en;
+    li.appendChild(en);
+    if(t.custom){
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "del"; del.textContent = "✕";
+      del.setAttribute("aria-label", tr("deleteTerm",{ja:t.ja}));
+      del.addEventListener("click", function(){
+        customTerms = customTerms.filter(function(c){ return !(c.ja === t.ja && c.en === t.en); });
+        renderGlossary();
+      });
+      li.appendChild(del);
+    }
+    ul.appendChild(li);
+  });
+  if(!shown){
+    var li = document.createElement("li");
+    li.textContent = tr("noTermsFound");
+    li.style.color = "var(--sub)";
+    ul.appendChild(li);
+  }
+}
+$("glossSearch").addEventListener("input", function(){
+  renderGlossary();
+  renderCorrections();
+});
+
+/* ---------- 補正ペアUI ---------- */
+function builtinCorrectionRules(){
+  var list = [];
+  CORRECTIONS_JA.forEach(function(r){ list.push({from:r[0], to:r[1], lang:"ja"}); });
+  CORRECTIONS_EN.forEach(function(r){ list.push({from:r[0], to:r[1], lang:"en"}); });
+  return list;
+}
+function corrRow(from, to, badgeText, disabled, btnText, btnLabel, onBtn){
+  var li = document.createElement("li");
+  if(disabled) li.className = "disabled";
+  var f = document.createElement("span"); f.className = "ja"; f.textContent = from;
+  li.appendChild(f);
+  var arrow = document.createElement("span"); arrow.className = "yomi"; arrow.textContent = "→";
+  li.appendChild(arrow);
+  if(badgeText){
+    var badge = document.createElement("span");
+    badge.className = "custom-badge"; badge.textContent = badgeText;
+    li.appendChild(badge);
+  }
+  var t = document.createElement("span"); t.className = "en"; t.textContent = to;
+  li.appendChild(t);
+  var btn = document.createElement("button");
+  btn.type = "button"; btn.className = "del"; btn.textContent = btnText;
+  btn.setAttribute("aria-label", btnLabel);
+  btn.addEventListener("click", onBtn);
+  li.appendChild(btn);
+  return li;
+}
+function renderCorrections(){
+  var q = $("glossSearch").value.trim().toLowerCase();
+  function match(from, to){
+    return !q || from.toLowerCase().indexOf(q) !== -1 || to.toLowerCase().indexOf(q) !== -1;
+  }
+  var ul = $("corrList");
+  ul.innerHTML = "";
+  var shownCustom = 0;
+  customCorrections.forEach(function(c){
+    if(!match(c.from, c.to)) return;
+    shownCustom++;
+    ul.appendChild(corrRow(c.from, c.to, tr("addedBadge"), false, "✕",
+      tr("corrDelete", {from:R(c.from), to:R(c.to)}),
+      function(){
+        customCorrections = customCorrections.filter(function(x){
+          return !(x.from === c.from && x.to === c.to && x.lang === c.lang);
+        });
+        renderCorrections();
+      }));
+  });
+  if(!shownCustom && !q){
+    var li = document.createElement("li");
+    li.textContent = tr("corrEmpty");
+    li.style.color = "var(--sub)";
+    ul.appendChild(li);
+  }
+  var builtin = builtinCorrectionRules();
+  $("corrBuiltinSummary").textContent = tr("corrBuiltinTitle", {n: builtin.length});
+  var bul = $("corrBuiltinList");
+  bul.innerHTML = "";
+  builtin.forEach(function(r){
+    if(!match(r.from, r.to)) return;
+    var key = corrKey(r.lang, r.from, r.to);
+    var disabled = !!disabledBuiltin[key];
+    bul.appendChild(corrRow(r.from, r.to, "", disabled,
+      disabled ? tr("corrRestore") : "✕",
+      disabled ? tr("corrRestore") + ": " + r.from + " → " + r.to
+               : tr("corrDisable", {from:R(r.from), to:R(r.to)}),
+      function(){
+        if(disabledBuiltin[key]) delete disabledBuiltin[key];
+        else disabledBuiltin[key] = true;
+        renderCorrections();
+      }));
+  });
+}
+$("corrForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var from = $("corrFrom").value.trim(), to = $("corrTo").value.trim();
+  if(!from || !to || from === to) return;
+  var lang = /[ぁ-んァ-ヶ一-龯]/.test(from) ? "ja" : "en";
+  customCorrections = customCorrections.filter(function(c){
+    return !(c.lang === lang && c.from === from);
+  });
+  customCorrections.unshift({from:from, to:to, lang:lang});
+  delete disabledBuiltin[corrKey(lang, from, to)];
+  $("corrFrom").value = ""; $("corrTo").value = "";
+  renderCorrections();
+  setStatus(S("corrPairAdded"), {raw: from + " → " + to});
+});
+$("addForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var ja = $("addJa").value.trim(), en = $("addEn").value.trim();
+  if(!ja || !en) return;
+  customTerms = customTerms.filter(function(c){ return c.ja !== ja; });
+  customTerms.unshift({ja:ja, en:en});
+  $("addJa").value = ""; $("addEn").value = "";
+  renderGlossary();
+  setStatus(S("termAdded"), {raw: ja + " = " + en});
+});
+$("exportBtn").addEventListener("click", function(){
+  var disabledKeys = Object.keys(disabledBuiltin);
+  if(!customTerms.length && !customCorrections.length && !disabledKeys.length){
+    setStatus(S("noAddedTerms"), S("addTermFirst"));
+    return;
+  }
+  var payload = {
+    terms: customTerms,
+    corrections: customCorrections,
+    disabledCorrections: disabledKeys
+  };
+  var blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "church-glossary.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+});
+$("importBtn").addEventListener("click", function(){ $("importFile").click(); });
+$("importFile").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  if(!file) return;
+  file.text().then(function(txt){
+    var data = JSON.parse(txt);
+    /* 旧形式（用語の配列だけ）も読み込める */
+    var terms = Array.isArray(data) ? data : data.terms;
+    var corrections = Array.isArray(data) ? [] : data.corrections;
+    var disabled = Array.isArray(data) ? [] : data.disabledCorrections;
+    if(!Array.isArray(terms) && !Array.isArray(corrections)) throw new Error("形式が違います");
+    var added = 0;
+    (terms || []).forEach(function(t){
+      if(t && typeof t.ja === "string" && typeof t.en === "string" && t.ja.trim() && t.en.trim()){
+        customTerms = customTerms.filter(function(c){ return c.ja !== t.ja.trim(); });
+        customTerms.unshift({ja:t.ja.trim(), en:t.en.trim()});
+        added++;
+      }
+    });
+    (corrections || []).forEach(function(c){
+      if(c && typeof c.from === "string" && typeof c.to === "string" &&
+         c.from.trim() && c.to.trim() && c.from.trim() !== c.to.trim()){
+        var from = c.from.trim(), to = c.to.trim();
+        var lang = (c.lang === "ja" || c.lang === "en") ? c.lang
+          : (/[ぁ-んァ-ヶ一-龯]/.test(from) ? "ja" : "en");
+        customCorrections = customCorrections.filter(function(x){
+          return !(x.lang === lang && x.from === from);
+        });
+        customCorrections.unshift({from:from, to:to, lang:lang});
+        added++;
+      }
+    });
+    (disabled || []).forEach(function(k){
+      if(typeof k === "string" && k) disabledBuiltin[k] = true;
+    });
+    renderGlossary();
+    renderCorrections();
+    setStatus(S("termsImported"), S("termsAddedCount",{n:added}));
+  }).catch(function(){
+    showBanner(S("importFailedBanner"));
+  });
+  this.value = "";
+});
+
+/* ---------- UI文字列のその場翻訳（日本語・英語以外） ----------
+   英語辞書を翻訳API（MyMemory、失敗時は予備先）で訳し、このタブ内だけ
+   キャッシュする。翻訳中・失敗時は英語表示のまま崩さない。 */
+function protectPlaceholders(text, store){
+  return text.replace(/\{(\w+)\}/g, function(m){
+    store.push(m);
+    return "XPH" + (store.length - 1) + "X";
+  });
+}
+function restorePlaceholders(text, store){
+  return text.replace(/XPH(\d+)X/gi, function(m, n){
+    return store[Number(n)] || m;
+  });
+}
+function translateUiChunk(entries, targetTr){
+  var joined = entries.map(function(e){ return e.protectedText; }).join("\n@@@\n");
+  return fetchMyMemory(joined, "en", targetTr)
+    .catch(function(){ return fetchGoogle(joined, "en", targetTr); })
+    .then(function(translated){
+      var parts = translated.split(/\s*@@@\s*/);
+      if(parts.length === entries.length){
+        entries.forEach(function(e, i){ e.result = restorePlaceholders(parts[i].trim(), e.placeholders); });
+        return true;
+      }
+      /* 区切りが崩れたら1件ずつ訳し直す */
+      var chain = Promise.resolve(), anyOk = false;
+      entries.forEach(function(e){
+        chain = chain.then(function(){
+          return fetchMyMemory(e.protectedText, "en", targetTr)
+            .catch(function(){ return fetchGoogle(e.protectedText, "en", targetTr); })
+            .then(function(t){ e.result = restorePlaceholders(t.trim(), e.placeholders); anyOk = true; })
+            .catch(function(){ e.result = e.source; });
+        });
+      });
+      return chain.then(function(){ return anyOk; });
+    });
+}
+function translateUiDict(targetId){
+  var targetTr = langObj(targetId).tr;
+  var entries = [];
+  Object.keys(STR.en).forEach(function(key){
+    var v = STR.en[key];
+    if(typeof v !== "string") return;
+    if(!/[A-Za-z]/.test(v.replace(/\{\w+\}/g, ""))) return; /* 記号だけの文字列はそのまま */
+    entries.push({key:key, source:v});
+  });
+  STR.en.hints.forEach(function(text, i){ entries.push({key:"__hint" + i, source:text}); });
+  entries.forEach(function(e){
+    e.placeholders = [];
+    e.protectedText = protectPlaceholders(e.source, e.placeholders);
+    e.result = e.source;
+  });
+  var chunks = [], cur = [], curLen = 0;
+  entries.forEach(function(e){
+    var len = e.protectedText.length + 5;
+    if(cur.length && curLen + len > 420){ chunks.push(cur); cur = []; curLen = 0; }
+    cur.push(e); curLen += len;
+  });
+  if(cur.length) chunks.push(cur);
+  var next = 0, okChunks = 0;
+  function worker(){
+    if(next >= chunks.length) return Promise.resolve();
+    var chunk = chunks[next++];
+    return translateUiChunk(chunk, targetTr)
+      .then(function(ok){ if(ok) okChunks++; })
+      .catch(function(){ /* 英語のまま */ })
+      .then(worker);
+  }
+  return Promise.all([worker(), worker(), worker()]).then(function(){
+    if(!okChunks) throw new Error("ui translate failed");
+    var dict = {};
+    Object.keys(STR.en).forEach(function(k){ dict[k] = STR.en[k]; });
+    dict.hints = STR.en.hints.slice();
+    entries.forEach(function(e){
+      if(e.key.indexOf("__hint") === 0) dict.hints[Number(e.key.slice(6))] = e.result;
+      else dict[e.key] = e.result;
+    });
+    return dict;
+  });
+}
+function setUiLanguage(id){
+  uiLang = id;
+  var token = ++uiLangToken;
+  if(uiDictCache[id]){
+    uiDict = uiDictCache[id];
+    $("uiLangStatus").textContent = "";
+    applyI18n();
+    return;
+  }
+  uiDict = STR.en; /* 翻訳が終わるまで英語で表示 */
+  applyI18n();
+  $("uiLangStatus").textContent = tr("uiLangTranslating", {lang: R(langName(id))});
+  translateUiDict(id).then(function(dict){
+    uiDictCache[id] = dict;
+    if(token !== uiLangToken) return;
+    uiDict = dict;
+    $("uiLangStatus").textContent = "";
+    applyI18n();
+  }).catch(function(){
+    if(token !== uiLangToken) return;
+    $("uiLangStatus").textContent = tr("uiLangFallback");
+  });
+}
+
+/* ---------- 初期化 ---------- */
+$("uiLangSelect").addEventListener("change", function(){ setUiLanguage(this.value); });
+$("uiLangSearch").addEventListener("input", renderUiLangSelect);
+applyI18n();
+if(!SR){
+  showBanner(S("unsupportedBannerInit"));
+  setStatus(S("unsupportedStatus"), S("unsupportedSub"));
+}
+</script>
+</body>
+</html>
